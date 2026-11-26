@@ -56,19 +56,28 @@ export function UserPreview({ base }: { base: string }) {
         level or a badge, and reopen this tab to see the difference.
       </p>
       <GamiProvider key={token} endUserToken={token} baseUrl={baseUrl} live={false}>
-        <div className="grid items-start gap-4 lg:grid-cols-2">
-          <PreviewCard title="Level">
-            <LevelProgress />
-          </PreviewCard>
-          <PreviewCard title="Leaderboard">
-            <Leaderboard limit={5} />
-          </PreviewCard>
-          <PreviewCard title="Badges">
-            <BadgeGrid />
-          </PreviewCard>
-          <PreviewCard title="Challenges">
-            <ChallengeList />
-          </PreviewCard>
+        {/* A bento layout: two columns that each stack their own cards, short ones on top, so no card
+            waits for the one beside it. The last card in each column fills to the bottom, so both
+            columns end level. Notifications runs across the full width under them. */}
+        <div className="space-y-4">
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="flex flex-col gap-4">
+              <PreviewCard title="Level">
+                <LevelProgress />
+              </PreviewCard>
+              <PreviewCard title="Badges" grow>
+                <BadgeGrid />
+              </PreviewCard>
+            </div>
+            <div className="flex flex-col gap-4">
+              <PreviewCard title="Challenges">
+                <ChallengeList />
+              </PreviewCard>
+              <PreviewCard title="Leaderboard" grow>
+                <Leaderboard limit={5} />
+              </PreviewCard>
+            </div>
+          </div>
           <PreviewCard title="Notifications">
             <NotificationFeed limit={5} />
           </PreviewCard>
@@ -78,9 +87,10 @@ export function UserPreview({ base }: { base: string }) {
   );
 }
 
-function PreviewCard({ title, children }: { title: string; children: React.ReactNode }) {
+/** `grow` lets the card fill the rest of its column, so the column ends level with the one beside it. */
+function PreviewCard({ title, children, grow = false }: { title: string; children: React.ReactNode; grow?: boolean }) {
   return (
-    <section className="border border-zinc-800 bg-zinc-900/40 p-4">
+    <section className={`border border-zinc-800 bg-zinc-900/40 p-4 ${grow ? 'flex-1' : ''}`}>
       <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">{title}</h2>
       {children}
     </section>
