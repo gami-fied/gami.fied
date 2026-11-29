@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.2
+
+No changes to the SDK. Released with Gami.Fied 1.3.2 so the versions stay together.
+
 ## 1.3.1
 
 No changes to the SDK. Released with Gami.Fied 1.3.1 so the versions stay together.

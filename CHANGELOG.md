@@ -4,7 +4,23 @@ All notable changes to Gami.Fied are recorded here. Versions follow
 [Semantic Versioning](https://semver.org), and the public API is the `/v1` routes described in
 [`docs/openapi.json`](docs/openapi.json).
 
-## [Unreleased]
+## [1.3.2] - 2026-11-29
+
+Fixes from installing Gami.Fied from scratch the way a newcomer would: a worker that logged errors at every start and skipped its first cleanup, migration logs that looked like errors, a quick start whose checklist lagged behind, and an env template that passed example email settings to the containers. Nothing needs to change in your app, and there are no database migrations.
+
+### Run it
+
+```bash
+curl -LO https://github.com/gami-fied/gami.fied/releases/download/v1.3.2/docker-compose.yml
+curl -LO https://github.com/gami-fied/gami.fied/releases/download/v1.3.2/env.example
+cp env.example .env
+```
+
+Fill in the five secrets in `.env`, then run `docker compose up -d`. Images are published for `linux/amd64` and `linux/arm64`.
+
+### Packages
+
+- `@gami.fied/sdk`, `@gami.fied/react` and `@gami.fied/elements` 1.3.2, with no changes. They are released with the server so the versions stay together.
 
 ### Fixed
 
@@ -16,6 +32,14 @@ All notable changes to Gami.Fied are recorded here. Versions follow
 
 - The env template (`env.example` in each release) leaves out what Docker Compose sets itself: the database and Redis addresses, and the example email settings, which were passed to the containers and sent mail to `smtp.example.com`. It marks `PLATFORM_BOOTSTRAP_SECRET` as required, as Compose does.
 - The README, the SDK guide and the player token page say that making a player token needs an API key with the `users:write` scope. The key the quick start makes only sends events.
+- A user's **Player view** tab lays its cards out in two columns that each stack their own cards, so a short card no longer leaves a gap beside a tall one.
+- The habit tracker example uses `@gami.fied/sdk` 1.3.1.
+
+### Upgrading from 1.3.1
+
+Change the image tags to `1.3.2` (or set `GAMI_VERSION=1.3.2`) and run `docker compose up -d`. There are no database migrations and no new settings.
+
+Your `.env` does not need to change. If you copied the old template, you can remove the `DATABASE_URL`, `REDIS_URL`, `REDIS_HOST` and `REDIS_PORT` lines, which Docker Compose ignores, and the example `SMTP_*` lines if you have no mail server.
 
 ## [1.3.1] - 2026-11-23
 
@@ -387,6 +411,7 @@ Second release candidate. Added prebuilt Docker images, the release workflow, an
 
 First release candidate.
 
+[1.3.2]: https://github.com/gami-fied/gami.fied/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/gami-fied/gami.fied/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/gami-fied/gami.fied/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/gami-fied/gami.fied/compare/v1.1.0...v1.2.0
