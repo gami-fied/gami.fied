@@ -25,7 +25,11 @@ async function post(url: string, body: object): Promise<Response> {
   return res;
 }
 
-export function QuickStart({ projectId, onDone }: { projectId: string; onDone: () => void }) {
+/**
+ * `onChange` runs after the quick start creates something (the rule, badge and key, or a test
+ * event), so the page can refresh its setup list and numbers.
+ */
+export function QuickStart({ projectId, onChange, onDone }: { projectId: string; onChange: () => void; onDone: () => void }) {
   const toast = useToast();
   const [template, setTemplate] = useState<ProjectTemplate | null>(null);
   const [apiKey, setApiKey] = useState<string | null>(null);
@@ -52,6 +56,7 @@ export function QuickStart({ projectId, onDone }: { projectId: string; onDone: (
       const data = await key.json();
       setApiKey(data.rawSecret ?? data.key ?? null);
       setTemplate(choice);
+      onChange();
     } catch (err: unknown) {
       toast.error('Could not set up the project', (err as Error).message);
     } finally {
@@ -90,6 +95,7 @@ export function QuickStart({ projectId, onDone }: { projectId: string; onDone: (
       toast.error('Could not send the event', (err as Error).message);
     } finally {
       setBusy(false);
+      onChange();
     }
   };
 

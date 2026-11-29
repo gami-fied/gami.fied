@@ -172,6 +172,9 @@ export function OverviewView() {
   const [data, setData] = useCachedState<OverviewData | null>(`overview:${projectId}`, null);
   const [failed, setFailed] = useState(false);
   const [quickStartDone, setQuickStartDone] = useState(false);
+  // Once the quick start has made its rule, the project has one, which would hide it. It stays
+  // until it is finished, so the API key it shows only once is not lost when the page refreshes.
+  const [quickStartBegun, setQuickStartBegun] = useState(false);
 
   const load = React.useCallback(async () => {
     if (!projectId) return;
@@ -189,7 +192,7 @@ export function OverviewView() {
 
   if (!selectedProject) return null;
 
-  const showQuickStart = isAdminOrOwner && data?.stats.ruleCount === 0 && !quickStartDone;
+  const showQuickStart = isAdminOrOwner && !quickStartDone && (quickStartBegun || data?.stats.ruleCount === 0);
 
   return (
     <div className="space-y-6">
@@ -217,6 +220,10 @@ export function OverviewView() {
           {showQuickStart && (
             <QuickStart
               projectId={selectedProject.id}
+              onChange={() => {
+                setQuickStartBegun(true);
+                void load();
+              }}
               onDone={() => {
                 setQuickStartDone(true);
                 void load();

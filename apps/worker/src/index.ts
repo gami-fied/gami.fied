@@ -5,6 +5,7 @@ import {
   recordWorkerActivity,
   startWorkerHeartbeat,
   stopWorkerHeartbeat,
+  waitForRedis,
 } from '@gami/queue';
 import { Worker } from 'bullmq';
 import { registerPushProviders } from '@gami/integrations';
@@ -29,8 +30,11 @@ const connection = getRedisConnection();
 
 // Start background outbox dispatcher poller automatically on worker startup
 startOutboxPoller();
-startWorkerHeartbeat();
 registerPushProviders();
+// The heartbeat and the retention pass use Redis straight away. Before the connection is ready
+// they failed, and the first retention pass was lost until the next one, six hours later.
+await waitForRedis();
+startWorkerHeartbeat();
 startMaintenance();
 // Only on a demo instance: deletes live demos once they expire.
 if (startDemoCleanup()) log.info('Demo cleanup is on');

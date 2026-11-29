@@ -26,6 +26,17 @@ export function getRedisConnection(): Redis {
   return redisClient;
 }
 
+/**
+ * Resolves once the shared connection is ready. The client fails commands at once while it is
+ * still connecting (`enableOfflineQueue: false`), so work that starts with the process, such as
+ * the worker's heartbeat and retention pass, waits for this first.
+ */
+export function waitForRedis(): Promise<void> {
+  const client = getRedisConnection();
+  if (client.status === 'ready') return Promise.resolve();
+  return new Promise((resolve) => client.once('ready', () => resolve()));
+}
+
 export function getEventQueue(): Queue {
   if (!eventQueue) {
     const cfg = getQueueConfig();

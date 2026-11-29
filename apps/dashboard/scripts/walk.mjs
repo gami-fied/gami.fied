@@ -10,7 +10,9 @@
 // invites a second person as a plain member and walks what they can open, and checks that the
 // admin pages turn them away. With
 // PLATFORM_BOOTSTRAP_SECRET set, and no administrator on the server yet, it also claims platform
-// admin and walks the admin area. Screenshots go to apps/dashboard/walk-output/.
+// admin and walks the admin area. It also goes through a newcomer's first run in the pages: sign
+// up, onboarding, the quick start, the event it shows, and the XP on Overview, which needs a worker.
+// Screenshots go to apps/dashboard/walk-output/.
 //
 // It drives a browser that is already installed (Chrome by default, or CHROME_PATH).
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -429,6 +431,81 @@ async function checkRuleEditor(browser, { projectId, who }) {
   return problems;
 }
 
+/**
+ * A newcomer's first run, through the pages rather than the API (BASE-15): sign up, create an
+ * organization and a project in onboarding, pick a starting point in the quick start, send the
+ * event it shows with the API key it shows, and see the XP on Overview. Needs a worker running.
+ */
+async function checkFirstRun(browser) {
+  const context = await browser.newContext({ viewport: { width: 1366, height: 800 }, baseURL: dashboard });
+  const page = await context.newPage();
+  const problems = [];
+  const step = async (name, run) => {
+    try {
+      await run();
+      return true;
+    } catch (error) {
+      problems.push(`first run: ${name} failed (${error.message.split('\n')[0]})`);
+      return false;
+    }
+  };
+  try {
+    const signedUp = await step('signing up', async () => {
+      await page.goto('/register', { waitUntil: 'domcontentloaded' });
+      await page.locator('input[type="text"]').first().fill('First Run');
+      await page.locator('input[type="email"]').fill(`walk_first_${suffix}@example.com`);
+      await page.locator('input[type="password"]').fill(`Walk-first-run-${suffix}`);
+      await page.locator('button[type="submit"]').click();
+      await page.waitForURL(/\/dashboard/, { timeout: 20_000 });
+    });
+    const onboarded =
+      signedUp &&
+      (await step('onboarding', async () => {
+        await page.getByPlaceholder('e.g. Acme Corp').fill('First Run Co');
+        await page.locator('form button[type="submit"]').click();
+        await page.getByPlaceholder('e.g. Production App').fill('First Run App');
+        await page.locator('form button[type="submit"]').click();
+        await page.getByText('Quick start').waitFor({ timeout: 20_000 });
+      }));
+    let request = null;
+    const started =
+      onboarded &&
+      (await step('the quick start', async () => {
+        await page.getByText('Reward finished lessons.').click();
+        const sample = await page.locator('main pre').first().innerText({ timeout: 20_000 });
+        const key = sample.match(/x-api-key: ([^"\s]+)/)?.[1];
+        const body = sample.match(/-d '(.+)'/s)?.[1];
+        if (!key || !body) throw new Error('its sample request has no API key or body');
+        request = { key, body };
+      }));
+    const sent =
+      started &&
+      (await step('sending the sample event', async () => {
+        const res = await fetch(`${dashboard}/v1/events`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-api-key': request.key },
+          body: request.body,
+        });
+        if (res.status !== 202) throw new Error(`it answered ${res.status}`);
+      }));
+    if (sent) {
+      await step('seeing the XP on Overview', async () => {
+        const deadline = Date.now() + 30_000;
+        while (Date.now() < deadline) {
+          await page.reload({ waitUntil: 'networkidle' }).catch(() => {});
+          const text = await page.locator('main').innerText();
+          if (/XP awarded\s*\n\s*[1-9]/.test(text) && text.includes('user_123')) return;
+          await page.waitForTimeout(2_000);
+        }
+        throw new Error('no XP or player after 30 seconds; is a worker running?');
+      });
+    }
+  } finally {
+    await context.close();
+  }
+  return problems;
+}
+
 async function main() {
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
@@ -460,6 +537,9 @@ async function main() {
     const editorProblems = await checkRuleEditor(browser, { projectId, who: owner });
     problems.push(...editorProblems);
     console.log(`rule editor: ${editorProblems.length} problems`);
+    const firstRunProblems = await checkFirstRun(browser);
+    problems.push(...firstRunProblems);
+    console.log(`first run: ${firstRunProblems.length} problems`);
   } finally {
     await browser.close();
   }

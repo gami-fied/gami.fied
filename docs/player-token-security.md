@@ -4,7 +4,7 @@ This page is the threat model for player tokens and the `/v1/me` routes: what a 
 
 ## What a token is
 
-Your server creates a token for one player with `POST /v1/end-user-tokens` and an API key. The token is a signed statement of five things: the project, the player, when it expires, whether it may make changes, and the player's token version. Nothing is stored for it, and it cannot be changed without breaking the signature.
+Your server creates a token for one player with `POST /v1/end-user-tokens` and an API key with the `users:write` scope. The token is a signed statement of five things: the project, the player, when it expires, whether it may make changes, and the player's token version. Nothing is stored for it, and it cannot be changed without breaking the signature.
 
 | Property | Value |
 | :--- | :--- |

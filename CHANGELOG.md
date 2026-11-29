@@ -4,6 +4,19 @@ All notable changes to Gami.Fied are recorded here. Versions follow
 [Semantic Versioning](https://semver.org), and the public API is the `/v1` routes described in
 [`docs/openapi.json`](docs/openapi.json).
 
+## [Unreleased]
+
+### Fixed
+
+- The worker waits for Redis before its first heartbeat and retention pass. Before, both failed at every start with "Stream isn't writeable", and data past its retention period waited for the next pass, six hours later.
+- PostgreSQL notices, such as "column already exists, skipping", no longer print as raw objects during migrations, where they looked like errors on a first install. They go to the debug log.
+- The dashboard's quick start updates the setup list and numbers on Overview as it goes. Before, the list still said "Next: Create an API key" after the quick start had made one, until the page was reloaded.
+
+### Changed
+
+- The env template (`env.example` in each release) leaves out what Docker Compose sets itself: the database and Redis addresses, and the example email settings, which were passed to the containers and sent mail to `smtp.example.com`. It marks `PLATFORM_BOOTSTRAP_SECRET` as required, as Compose does.
+- The README, the SDK guide and the player token page say that making a player token needs an API key with the `users:write` scope. The key the quick start makes only sends events.
+
 ## [1.3.1] - 2026-11-23
 
 Polish from the first people to try Gami.Fied: more than a dozen dashboard fixes, including a rule editor that saved copies and rules with no conditions that could not be saved at all. Design files now carry mystery boxes and cosmetics, Developer Hub replaces the dashboard's copy of the API docs, the achievement form asks how a badge is earned, and there is a complete example app. Nothing needs to change in your app, and there are no database migrations.

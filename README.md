@@ -55,7 +55,7 @@ curl -LO https://github.com/gami-fied/gami.fied/releases/latest/download/env.exa
 cp env.example .env
 ```
 
-Fill in the secrets in `.env`, then run `docker compose up -d`. The dashboard is at `http://localhost:3000`.
+Fill in the five secrets in `.env` (the [install guide](./docs/install/docker-compose.md#fill-in-the-secrets) lists them, and `openssl rand -hex 32` makes each one), then run `docker compose up -d`. The dashboard is at `http://localhost:3000`, where you create an account and follow the quick start to your first XP.
 
 The ports are published on `127.0.0.1` only. To reach the dashboard from another machine, put it behind a [reverse proxy with TLS](./docs/install/reverse-proxy.md), or set `BIND_ADDRESS=0.0.0.0` in `.env` for a private network. See [Install with Docker Compose](./docs/install/docker-compose.md), the [production checklist](./docs/install/production-checklist.md) and [Upgrading](./docs/install/upgrading.md).
 
@@ -92,7 +92,7 @@ console.log(`Level ${progress.level.number}, ${progress.totalXp} XP`);
 const { token } = await gami.endUserTokens.create({ userId: 'user_123' });
 ```
 
-A token only reads unless you ask for `access: 'write'`, which a player needs to buy a reward, open a box or add a friend.
+Making a token needs a key with the `users:write` scope. The key the dashboard's quick start makes only sends events, so create one under **API Keys**. A token only reads unless you ask for `access: 'write'`, which a player needs to buy a reward, open a box or add a friend.
 
 <table>
 <tr>
