@@ -4,6 +4,49 @@ All notable changes to Gami.Fied are recorded here. Versions follow
 [Semantic Versioning](https://semver.org), and the public API is the `/v1` routes described in
 [`docs/openapi.json`](docs/openapi.json).
 
+## [1.3.3] - 2026-12-07
+
+Hardening, reliability, SDK, and dashboard quality-of-life release across the API, worker, SDK packages, and web apps. There are no breaking changes, no `.env` changes, and no database migrations.
+
+### Run it
+
+```bash
+curl -LO https://github.com/gami-fied/gami.fied/releases/download/v1.3.3/docker-compose.yml
+curl -LO https://github.com/gami-fied/gami.fied/releases/download/v1.3.3/env.example
+cp env.example .env
+```
+
+Fill in the five secrets in `.env`, then run `docker compose up -d`. Images are published for `linux/amd64` and `linux/arm64`.
+
+### Packages
+
+- `@gami.fied/sdk`, `@gami.fied/react` and `@gami.fied/elements` 1.3.3:
+  - Added automatic token refresh via `getToken` / `getEndUserToken` with single-flight deduplication across concurrent requests and automatic SSE stream reconnection when end-user tokens approach expiry.
+  - Added `'use client'` directives to React client entry bundles for seamless Next.js App Router compatibility.
+  - Added `Retry-After` header support with jittered exponential backoff, safe retry guards preventing duplicate retries on non-idempotent `POST` requests without an idempotency key, and caller `AbortSignal` propagation across retries.
+
+### Security
+
+- Enforced weighted rate-limit charges and per-event 64 KB UTF-8 payload byte validation on `POST /v1/events/batch`.
+- Guarded rule property path traversal in `resolveFieldPath` with `Object.hasOwn` and prototype-key rejection (`__proto__`, `constructor`, `prototype`).
+- Added caller rate limiting and `403` enforcement for suspended organizations on `/v1/end-user-tokens`.
+- Switched API rate limiting to a Redis sliding-window limiter with session-hashed dashboard proxy rate limiting, `/metrics` exemption, and standardized `429` error responses with `Retry-After` headers.
+- Defaulted outbound webhook requests in `fetchWithSsrfProtection` to `redirect: 'manual'` to prevent redirect-based SSRF bypasses.
+- Restricted `POST /api/projects/:projectId/events/test` to organization admins (`events:test`).
+
+### Fixed
+
+- Started the worker outbox poller only after `waitForRedis()` succeeds, and threw an `AggregateError` when worker sub-steps fail so failed jobs trigger BullMQ retries rather than silently committing.
+- Propagated `AbortSignal` through `withStepTimeout` and throttled stale job reclaim/outbox/webhook polling (60s reclaim interval and deduplicated dispatch queries).
+- Cast point wallet and league score aggregations to `::bigint` to prevent integer overflow, and added multi-batch pagination to `warnExpiringLots`.
+- Configured Postgres `statement_timeout` and added a pool-size warning for worker database connections.
+- Cached `/openapi.json` in memory, reset `registeredRoutes` on API app initialization, and removed `shell: true` (`DEP0190` warning) in `scripts/check-docs.mjs`.
+- Fixed dashboard sidebar/shell hydration flicker, added explicit error and Retry banners on Analytics and Admin pages, synced `EventsView` filters with URL query parameters, added a non-HTTPS clipboard copy fallback, and fixed the broken relative docs link in `playground.astro`.
+
+### Upgrading from 1.3.2
+
+Pull the `v1.3.3` images (or update `@gami.fied/sdk`, `@gami.fied/react`, and `@gami.fied/elements` to `1.3.3`) and restart your containers. No database migrations or `.env` changes are required.
+
 ## [1.3.2] - 2026-11-29
 
 Fixes from installing Gami.Fied from scratch the way a newcomer would: a worker that logged errors at every start and skipped its first cleanup, migration logs that looked like errors, a quick start whose checklist lagged behind, and an env template that passed example email settings to the containers. Nothing needs to change in your app, and there are no database migrations.

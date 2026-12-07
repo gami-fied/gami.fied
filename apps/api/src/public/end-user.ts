@@ -185,10 +185,15 @@ export async function authenticateEndUser(
 export async function endUserRoutes(fastify: FastifyInstance) {
   fastify.post('/v1/end-user-tokens', async (request, reply) => {
     const auth = await authenticateApiKey(String(request.headers['x-api-key'] ?? ''));
-    if (!auth || auth.isSuspended) {
+    if (!auth) {
       return reply
         .status(401)
         .send({ code: 'UNAUTHORIZED', message: 'A valid x-api-key header is required' });
+    }
+    if (auth.isSuspended) {
+      return reply
+        .status(403)
+        .send({ code: 'FORBIDDEN', message: 'Organization account is suspended' });
     }
     if (!hasScope((auth.key.scopes as string[]) ?? [], 'users:write')) {
       return reply
@@ -198,6 +203,7 @@ export async function endUserRoutes(fastify: FastifyInstance) {
     if (!ipAllowed(request.ip, (await policyFor(auth.project.organizationId)).apiIpAllowlist)) {
       return reply.status(403).send({ code: 'IP_NOT_ALLOWED', message: 'This API key cannot be used from this address' });
     }
+    if (!(await checkCallerRateLimit(reply, 'key', auth.key.id))) return;
 
     const parsed = createTokenSchema.safeParse(request.body);
     if (!parsed.success) {

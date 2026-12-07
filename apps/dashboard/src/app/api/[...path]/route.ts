@@ -18,6 +18,11 @@ async function handleProxy(
 
   const headers = new Headers(request.headers);
   headers.delete('host');
+  const existingForwardedFor = request.headers.get('x-forwarded-for');
+  const clientIp = (request as NextRequest & { ip?: string }).ip;
+  if (clientIp && !existingForwardedFor) {
+    headers.set('x-forwarded-for', clientIp);
+  }
 
   try {
     const hasBody = !['GET', 'HEAD'].includes(request.method);

@@ -20,15 +20,20 @@ const log = createLogger('OutboxPoller');
 
 /** Longest one delivery step may take, so a hung channel can't hold up the rest or shutdown. */
 const stepTimeoutMs = () => Number(process.env['OUTBOX_STEP_TIMEOUT_MS']) || 60_000;
+const RECLAIM_INTERVAL_MS = 60_000;
 
-async function withStepTimeout<T>(name: string, run: () => Promise<T>): Promise<T> {
+async function withStepTimeout<T>(name: string, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const limit = stepTimeoutMs();
+  const controller = new AbortController();
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`${name} took longer than ${limit}ms`)), limit);
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new Error(`${name} took longer than ${limit}ms`));
+    }, limit);
   });
   try {
-    return await Promise.race([run(), timeout]);
+    return await Promise.race([run(controller.signal), timeout]);
   } finally {
     clearTimeout(timer);
   }
@@ -37,10 +42,16 @@ async function withStepTimeout<T>(name: string, run: () => Promise<T>): Promise<
 let pollerTimer: NodeJS.Timeout | null = null;
 let isPolling = false;
 let inFlight: Promise<unknown> | null = null;
+let lastReclaimAt = 0;
 
 /** Whether an iteration is running right now. */
 export function isOutboxPolling(): boolean {
   return isPolling;
+}
+
+/** Whether the background outbox polling loop is active on this process. */
+export function isOutboxPollerActive(): boolean {
+  return pollerTimer !== null;
 }
 
 /**
@@ -151,8 +162,12 @@ export async function pollOutboxIteration(batchLimit = 50): Promise<{
   let completedIntegrationsCount = 0;
 
   try {
-    // 0. Periodically reclaim stale processing records
-    await reclaimStaleOutboxRecords();
+    // 0. Periodically reclaim stale processing records (at most once per minute)
+    const nowMs = Date.now();
+    if (nowMs - lastReclaimAt >= RECLAIM_INTERVAL_MS) {
+      lastReclaimAt = nowMs;
+      await reclaimStaleOutboxRecords();
+    }
 
     // 1. Dispatch pending outbox events to BullMQ
     publishedEventsCount = await withStepTimeout('event publishing', () =>
@@ -217,9 +232,9 @@ export async function pollOutboxIteration(batchLimit = 50): Promise<{
   }
 
   try {
-    // 5. Dispatch pending external webhooks
-    const whStats = await withStepTimeout('webhooks', () =>
-      dispatchPendingWebhooks(batchLimit)
+    // 5. Dispatch pending external webhooks (reclaim already handled above)
+    const whStats = await withStepTimeout('webhooks', (signal) =>
+      dispatchPendingWebhooks(batchLimit, undefined, { skipReclaim: true, signal })
     );
     deliveredWebhooksCount = whStats.deliveredCount;
     if (whStats.deliveredCount > 0) {

@@ -44,10 +44,12 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 
   const { isAdminOrOwner, roleLabel } = usePermissions();
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [sidebarHydrated, setSidebarHydrated] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
 
   useEffect(() => {
     setIsCollapsed(localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true');
+    setSidebarHydrated(true);
   }, []);
 
   const toggleCollapsed = () => {
@@ -134,7 +136,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 
       {/* Main Content Area */}
       <div
-        className={`flex-1 flex flex-col min-w-0 transition-[margin-left] duration-200 ease-out ${
+        className={`flex-1 flex flex-col min-w-0 ${sidebarHydrated ? 'transition-[margin-left] duration-200 ease-out' : ''} ${
           !needsOnboarding && (isCollapsed ? 'lg:ml-16' : 'lg:ml-64')
         }`}
       >

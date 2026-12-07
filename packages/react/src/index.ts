@@ -1,3 +1,5 @@
+'use client';
+
 export { GamiProvider, useGami } from './provider.js';
 export type { GamiContextValue, GamiProviderProps } from './provider.js';
 export {

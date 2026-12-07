@@ -12,6 +12,10 @@ export interface GamiConfig {
   apiKey?: string;
   /** Short-lived token for one end user, created by your backend. Safe in a browser. */
   endUserToken?: string;
+  /** Async or sync callback to fetch a fresh end-user token when missing or expired (401). */
+  getEndUserToken?: () => Promise<string> | string;
+  /** Invoked when automatic end-user token refresh fails or refreshed token is rejected. */
+  onAuthError?: (error: Error) => void;
   /** Allows an API key in a browser. Anyone visiting the page can read it, so avoid this. */
   dangerouslyAllowBrowser?: boolean;
   /** Base URL for the Gami API server (default: http://localhost:3001) */

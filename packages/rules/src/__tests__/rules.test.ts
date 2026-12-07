@@ -262,4 +262,39 @@ describe('@gami/rules - Core Rules Engine & Evaluator Test Suite', () => {
       })
     ).toThrow('nesting depth exceeds maximum allowed limit');
   });
+
+  it('7. Security: blocks prototype-chain property traversal in resolveFieldPath', () => {
+    expect(
+      evaluateRule(
+        {
+          trigger: 'task.completed',
+          conditions: { field: 'payload.constructor.name', operator: 'exists' },
+          actions: [{ type: 'log' }],
+        },
+        sampleEvent
+      ).matched
+    ).toBe(false);
+
+    expect(
+      evaluateRule(
+        {
+          trigger: 'task.completed',
+          conditions: { field: 'payload.__proto__', operator: 'exists' },
+          actions: [{ type: 'log' }],
+        },
+        sampleEvent
+      ).matched
+    ).toBe(false);
+
+    expect(
+      evaluateRule(
+        {
+          trigger: 'task.completed',
+          conditions: { field: 'payload.toString', operator: 'exists' },
+          actions: [{ type: 'log' }],
+        },
+        sampleEvent
+      ).matched
+    ).toBe(false);
+  });
 });

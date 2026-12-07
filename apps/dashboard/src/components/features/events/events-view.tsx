@@ -24,6 +24,7 @@ import { JsonViewer } from '@/components/ui/json-viewer';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { Dropdown, DropdownOption } from '@/components/ui/dropdown';
 import { useToast } from '@/components/ui/toast';
+import { AdminOnly } from '@/components/ui/admin-only';
 import {
   Eye,
   Search,
@@ -83,7 +84,7 @@ export function EventsView() {
       fetchEvents(1, typeFilter, userIdFilter);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId]);
+  }, [projectId, typeFilter, userIdFilter]);
 
   // Auto-refresh logic
   useEffect(() => {
@@ -99,12 +100,29 @@ export function EventsView() {
     fetchEvents(1, typeFilter, userIdFilter);
   };
 
-  const handleCopyEventId = (id: string) => {
-    navigator.clipboard.writeText(id).then(() => {
+  const handleCopyEventId = async (id: string) => {
+    try {
+      await navigator.clipboard.writeText(id);
       setCopiedId(id);
       toast.success('Event ID copied', id);
       setTimeout(() => setCopiedId(null), 2000);
-    });
+    } catch {
+      try {
+        const input = document.createElement('textarea');
+        input.value = id;
+        input.style.position = 'fixed';
+        input.style.opacity = '0';
+        document.body.appendChild(input);
+        input.select();
+        document.execCommand('copy');
+        document.body.removeChild(input);
+        setCopiedId(id);
+        toast.success('Event ID copied', id);
+        setTimeout(() => setCopiedId(null), 2000);
+      } catch {
+        toast.error('Copy failed', 'Clipboard requires HTTPS; select and copy the ID manually.');
+      }
+    }
   };
 
   const handleApplyPreset = (presetName: string) => {
@@ -217,10 +235,12 @@ export function EventsView() {
           <>
             <LiveBadge live={live} />
             {/* Send Test Event Playground Button */}
-            <Button variant="primary" size="sm" onClick={() => setIsEmitOpen(true)}>
-              <Send className="w-3.5 h-3.5" />
-              Test event
-            </Button>
+            <AdminOnly>
+              <Button variant="primary" size="sm" onClick={() => setIsEmitOpen(true)}>
+                <Send className="w-3.5 h-3.5" />
+                Test event
+              </Button>
+            </AdminOnly>
 
             {/* Auto-refresh toggle */}
             <button

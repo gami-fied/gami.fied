@@ -14,11 +14,14 @@ const connectionString = isTestEnv
   ? process.env['DATABASE_URL_TEST'] || defaultTestUrl
   : process.env['DATABASE_URL'] || defaultDevUrl;
 
+const statementTimeoutMs = Number(process.env['DATABASE_STATEMENT_TIMEOUT_MS']) || (isTestEnv ? 0 : 30_000);
+
 export const queryClient = postgres(connectionString, {
   // Raise this for a worker with high concurrency, and keep it under what PostgreSQL allows.
   max: Number(process.env['DATABASE_POOL_MAX']) || (isTestEnv ? 5 : 10),
   idle_timeout: 20,
   connect_timeout: 10,
+  ...(statementTimeoutMs > 0 ? { connection: { statement_timeout: statementTimeoutMs } } : {}),
   // PostgreSQL notices, such as "column already exists, skipping" from migrations, are not
   // problems. postgres.js prints each as a raw object by default, which looks like an error on a
   // first install, so they go to the debug log instead.

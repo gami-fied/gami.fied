@@ -28,6 +28,7 @@ const CLOSED_BY_DEFAULT = ['connect', 'manage'];
 /** Which groups are open: the user's own choices, remembered between visits, over the defaults. */
 function useGroupState() {
   const [choices, setChoices] = useState<Record<string, boolean>>({});
+  const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
     try {
@@ -35,6 +36,8 @@ function useGroupState() {
       if (saved && typeof saved === 'object' && !Array.isArray(saved)) setChoices(saved as Record<string, boolean>);
     } catch {
       // Nothing saved, or storage is not available: the defaults apply.
+    } finally {
+      setHydrated(true);
     }
   }, []);
 
@@ -52,7 +55,7 @@ function useGroupState() {
     });
   };
 
-  return { isOpen, set };
+  return { isOpen, set, hydrated };
 }
 
 export function Sidebar({
@@ -72,7 +75,7 @@ export function Sidebar({
 
   return (
     <aside
-      className={`fixed top-0 left-0 bottom-0 z-30 bg-zinc-950 border-r border-zinc-800/60 transition-[width] duration-200 ease-out flex flex-col ${
+      className={`fixed top-0 left-0 bottom-0 z-30 bg-zinc-950 border-r border-zinc-800/60 ${groups.hydrated ? 'transition-[width] duration-200 ease-out' : ''} flex flex-col ${
         isCollapsed ? 'w-16' : 'w-64'
       }`}
     >
@@ -137,7 +140,7 @@ export function Sidebar({
                   >
                     {group.label}
                     <ChevronDown
-                      className={`w-3.5 h-3.5 transition-transform duration-150 ${isOpen ? '' : '-rotate-90'}`}
+                      className={`w-3.5 h-3.5 ${groups.hydrated ? 'transition-transform duration-150' : ''} ${isOpen ? '' : '-rotate-90'}`}
                     />
                   </button>
                 ))}

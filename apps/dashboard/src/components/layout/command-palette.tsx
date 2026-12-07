@@ -27,7 +27,7 @@ interface Result {
 const ACTIONS: { name: string; href: string; keywords: string; adminOnly?: boolean; feature?: string }[] = [
   { name: 'Create rule', href: '/dashboard/rules?new=1', keywords: 'new add rule xp reward', adminOnly: true },
   { name: 'Create achievement', href: '/dashboard/achievements?new=1', keywords: 'new add badge', adminOnly: true, feature: 'achievements' },
-  { name: 'Send test event', href: '/dashboard/events?new=1', keywords: 'try emit event playground' },
+  { name: 'Send test event', href: '/dashboard/events?new=1', keywords: 'try emit event playground', adminOnly: true },
   { name: 'New API key', href: '/dashboard/api-keys?new=1', keywords: 'generate create key token', adminOnly: true },
   { name: 'Invite teammate', href: '/dashboard/organization/members?new=1', keywords: 'add member invite team colleague', adminOnly: true },
 ];

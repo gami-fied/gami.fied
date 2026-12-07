@@ -46,7 +46,11 @@ export class MeResource {
    * ```
    */
   public subscribe(handlers: LiveHandlers): LiveConnection {
-    return connectLive((init) => this.http.openStream('/v1/me/stream', init), handlers);
+    return connectLive((init) => this.http.openStream('/v1/me/stream', init), handlers, {
+      onUnauthorized: this.http.canRefreshToken
+        ? async () => Boolean(await this.http.refreshToken())
+        : undefined,
+    });
   }
 
   public achievements() {

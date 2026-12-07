@@ -62,7 +62,8 @@ export function createEventParser(onMessage: (message: ParsedMessage) => void) {
  */
 export function connectLive(
   open: (init: { signal: AbortSignal; headers: Record<string, string> }) => Promise<Response>,
-  handlers: LiveHandlers
+  handlers: LiveHandlers,
+  options: { onUnauthorized?: () => Promise<boolean> } = {}
 ): LiveConnection {
   const controller = new AbortController();
   let lastId: string | undefined;
@@ -80,6 +81,7 @@ export function connectLive(
   };
 
   void (async () => {
+    let refreshedAfter401 = false;
     while (!controller.signal.aborted) {
       let failure: Error | null = null;
       try {
@@ -88,6 +90,17 @@ export function connectLive(
           headers: lastId ? { 'Last-Event-ID': lastId } : {},
         });
         if (!response.ok || !response.body) {
+          if (response.status === 401 && !refreshedAfter401 && options.onUnauthorized) {
+            refreshedAfter401 = true;
+            try {
+              if (await options.onUnauthorized()) {
+                continue;
+              }
+            } catch (refreshErr) {
+              handlers.onDisconnect?.(refreshErr instanceof Error ? refreshErr : new Error(String(refreshErr)));
+              return;
+            }
+          }
           // A refusal that will not change, such as a bad token, is not worth retrying.
           if (response.status === 401 || response.status === 403) {
             handlers.onDisconnect?.(new Error(`The live stream was refused (${response.status})`));
@@ -96,6 +109,7 @@ export function connectLive(
           throw new Error(`The live stream returned ${response.status}`);
         }
 
+        refreshedAfter401 = false;
         attempt = 0;
         handlers.onOpen?.();
         const parse = createEventParser(dispatch);

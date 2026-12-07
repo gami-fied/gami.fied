@@ -28,12 +28,11 @@ if (listPlugins().plugins.length > 0) log.info('Loaded plugins', { plugins: list
 const cfg = getQueueConfig();
 const connection = getRedisConnection();
 
-// Start background outbox dispatcher poller automatically on worker startup
-startOutboxPoller();
 registerPushProviders();
-// The heartbeat and the retention pass use Redis straight away. Before the connection is ready
-// they failed, and the first retention pass was lost until the next one, six hours later.
+// The heartbeat, outbox poller and retention pass use Redis straight away. Wait for Redis first
+// so the initial poll and retention pass do not fail during startup.
 await waitForRedis();
+startOutboxPoller();
 startWorkerHeartbeat();
 startMaintenance();
 // Only on a demo instance: deletes live demos once they expire.
@@ -42,6 +41,13 @@ startLifecycle();
 
 /** Jobs processed at once. Each holds a database connection while it works. */
 const concurrency = Math.min(50, Math.max(1, Number(process.env['WORKER_CONCURRENCY']) || 4));
+const dbPoolMax = Number(process.env['DATABASE_POOL_MAX']) || 10;
+if (concurrency >= dbPoolMax) {
+  log.warn('WORKER_CONCURRENCY meets or exceeds DATABASE_POOL_MAX; raise DATABASE_POOL_MAX to avoid pool starvation', {
+    concurrency,
+    dbPoolMax,
+  });
+}
 
 export const worker = new Worker<{ eventId: string; replay?: boolean }>(
   cfg.queueName,

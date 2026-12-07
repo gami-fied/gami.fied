@@ -1,3 +1,5 @@
+'use client';
+
 import { Gami, type LiveNotification } from '@gami.fied/sdk';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
@@ -6,7 +8,11 @@ export interface GamiProviderProps {
   client?: Gami;
   /** Or let the provider build one. Create the token on your server with `POST /v1/end-user-tokens`. */
   endUserToken?: string;
-  /** Where Gami.Fied runs. Only needed with `endUserToken`. */
+  /** Async or sync callback returning a fresh end-user token when expired (401). */
+  getToken?: () => Promise<string> | string;
+  /** Called if automatic token refresh fails or the refreshed token is still rejected. */
+  onAuthError?: (error: Error) => void;
+  /** Where Gami.Fied runs. Only needed with `endUserToken` or `getToken`. */
   baseUrl?: string;
   /** Listen for live updates, so toasts and numbers change as things happen. Defaults to on. */
   live?: boolean;
@@ -32,12 +38,25 @@ export interface GamiContextValue {
 const GamiContext = createContext<GamiContextValue | null>(null);
 
 /** Gives the components below it one connection to Gami.Fied. Put it once near the top of your app. */
-export function GamiProvider({ client, endUserToken, baseUrl, live = true, maxNotifications = 20, children }: GamiProviderProps) {
+export function GamiProvider({ client, endUserToken, getToken, onAuthError, baseUrl, live = true, maxNotifications = 20, children }: GamiProviderProps) {
+  const getTokenRef = useRef(getToken);
+  getTokenRef.current = getToken;
+  const onAuthErrorRef = useRef(onAuthError);
+  onAuthErrorRef.current = onAuthError;
+  const hasGetToken = Boolean(getToken);
+
   const resolved = useMemo(() => {
     if (client) return client;
-    if (!endUserToken) throw new Error('GamiProvider needs a `client` or an `endUserToken`.');
-    return new Gami({ endUserToken, baseUrl });
-  }, [client, endUserToken, baseUrl]);
+    if (!endUserToken && !hasGetToken) {
+      throw new Error('GamiProvider needs a `client`, an `endUserToken`, or a `getToken` callback.');
+    }
+    return new Gami({
+      endUserToken,
+      getEndUserToken: hasGetToken ? () => getTokenRef.current!() : undefined,
+      onAuthError: (err) => onAuthErrorRef.current?.(err),
+      baseUrl,
+    });
+  }, [client, endUserToken, hasGetToken, baseUrl]);
 
   const [version, setVersion] = useState(0);
   const [connected, setConnected] = useState(false);

@@ -29,7 +29,11 @@ export interface ElementsConfig {
   /** Where your Gami.Fied server is. */
   baseUrl: string;
   /** A player token your server made. Safe in a page. */
-  token: string;
+  token?: string;
+  /** Async or sync callback returning a fresh player token when expired (401). */
+  getToken?: () => Promise<string> | string;
+  /** Invoked when automatic token refresh fails. */
+  onAuthError?: (error: Error) => void;
   /** Keep a live connection for instant updates. Defaults to on. */
   live?: boolean;
   /** The language to ask for, such as `pt-BR`. The browser's own is used without it. */
@@ -67,9 +71,20 @@ let lastConfig: ElementsConfig | null = null;
 
 /** Connects every element on the page. Call it again, or `setToken`, when the token expires. */
 export function configure(config: ElementsConfig): void {
-  if (!config?.baseUrl || !config?.token) throw new Error('GamiElements.configure needs a baseUrl and a token.');
+  if (!config?.baseUrl || (!config?.token && !config?.getToken)) {
+    throw new Error('GamiElements.configure needs a baseUrl and a token or getToken callback.');
+  }
   lastConfig = config;
-  change({ client: new Gami({ endUserToken: config.token, baseUrl: config.baseUrl, locale: config.locale }), live: config.live !== false });
+  change({
+    client: new Gami({
+      endUserToken: config.token,
+      getEndUserToken: config.getToken,
+      onAuthError: config.onAuthError,
+      baseUrl: config.baseUrl,
+      locale: config.locale,
+    }),
+    live: config.live !== false,
+  });
   start();
 }
 

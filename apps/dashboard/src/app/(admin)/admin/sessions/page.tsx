@@ -89,8 +89,11 @@ export default function AdminSessionsPage() {
       />
 
       {error && (
-        <div className="p-4 bg-danger-950/40 border border-danger-800 text-danger-300 text-xs">
-          {error}
+        <div role="alert" className="flex items-center justify-between gap-4 p-4 bg-danger-950/40 border border-danger-800 text-danger-300 text-xs">
+          <span>{error}</span>
+          <Button variant="secondary" size="sm" onClick={fetchSessions}>
+            Retry
+          </Button>
         </div>
       )}
 

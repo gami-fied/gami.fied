@@ -135,7 +135,7 @@ export async function groupStandings(league: League, season: LeagueSeason, tier:
       SELECT eu.id AS "userId", eu.external_id AS "externalId", eu.name AS "name", eu.avatar_url AS "avatarUrl",
         COALESCE((SELECT SUM(xl.amount) FROM ${xpLedger} xl
           WHERE xl.project_id = m.project_id AND xl.user_id = m.user_id
-            AND xl.created_at >= ${season.startsAt.toISOString()}::timestamptz AND xl.created_at < ${season.endsAt.toISOString()}::timestamptz), 0)::int AS "xp"
+            AND xl.created_at >= ${season.startsAt.toISOString()}::timestamptz AND xl.created_at < ${season.endsAt.toISOString()}::timestamptz), 0)::bigint AS "xp"
       FROM ${leagueMembers} m
       JOIN ${endUsers} eu ON eu.id = m.user_id
       WHERE m.season_id = ${season.id} AND m.tier = ${tier} AND m.group_no = ${groupNo}

@@ -506,4 +506,87 @@ describe('@gami.fied/sdk - Client & Unit Test Suite', () => {
       GamiNetworkError
     );
   });
+
+  it('21. skips unsafe retries on non-idempotent POST without idempotencyKey', async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 503,
+      text: async () => JSON.stringify({ message: 'Service unavailable' }),
+      headers: new Headers(),
+    });
+    global.fetch = mockFetch;
+
+    const gami = new Gami({
+      apiKey: 'gami_live_123',
+      retry: { maxRetries: 2, initialDelayMs: 10 },
+    });
+
+    await expect(
+      gami.events.track({ projectId: 'p', userId: 'u', type: 'e' })
+    ).rejects.toThrow(GamiServerError);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('22. honors Retry-After header on 429 for idempotent requests', async () => {
+    const headers = new Headers({ 'retry-after': '1' });
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 429,
+        text: async () => JSON.stringify({ message: 'Slow down' }),
+        headers,
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ totalXp: 90 }),
+        headers: new Headers(),
+      });
+    global.fetch = mockFetch;
+
+    const gami = new Gami({
+      apiKey: 'gami_live_123',
+      retry: { maxRetries: 1, initialDelayMs: 10, maxDelayMs: 2000 },
+    });
+
+    const start = Date.now();
+    const res = await gami.xp.getBalance({ projectId: 'prj_1', userId: 'usr_1' });
+    const elapsed = Date.now() - start;
+    expect(res.totalXp).toBe(90);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(elapsed).toBeGreaterThanOrEqual(900);
+  });
+
+  it('23. refreshes expired end-user token automatically via getEndUserToken on 401', async () => {
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 401,
+        text: async () => JSON.stringify({ message: 'Token expired' }),
+        headers: new Headers(),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ externalId: 'u1', name: 'A', locale: null, totalXp: 10, level: null, xpToNextLevel: null, progressPercent: null, cosmetics: { title: null, frame: null, items: [] } }),
+        headers: new Headers(),
+      });
+    global.fetch = mockFetch;
+
+    const getEndUserToken = vi.fn().mockResolvedValue('geu_fresh_token');
+    const gami = new Gami({
+      endUserToken: 'geu_stale_token',
+      getEndUserToken,
+      baseUrl: 'http://api.test',
+    });
+
+    const me = await gami.me.get();
+    expect(me.totalXp).toBe(10);
+    expect(getEndUserToken).toHaveBeenCalledTimes(1);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(mockFetch.mock.calls[0]![1].headers.Authorization).toBe('Bearer geu_stale_token');
+    expect(mockFetch.mock.calls[1]![1].headers.Authorization).toBe('Bearer geu_fresh_token');
+  });
 });

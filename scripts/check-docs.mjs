@@ -48,10 +48,10 @@ fs.writeFileSync(
 );
 
 try {
-  execFileSync('pnpm', ['exec', 'tsc', '-p', outDir], {
+  const tscBin = path.join(root, 'node_modules/typescript/bin/tsc');
+  execFileSync(process.execPath, [tscBin, '-p', outDir], {
     cwd: path.join(root, 'packages/sdk'),
     stdio: 'inherit',
-    shell: true,
   });
   console.log(`Checked ${count} documentation examples.`);
 } finally {

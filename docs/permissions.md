@@ -72,7 +72,7 @@ Every route under `/api/projects/:projectId` and the lowest organization role an
 | `GET` | `/events/:eventId` | Member | API key with `events:read` |
 | `POST` | `/events/:eventId/replay` | Admin | API key with `events:write` |
 | `GET` | `/events/dead-letter` | Member | API key with `events:read` |
-| `POST` | `/events/test` | Member | API key with `events:write` |
+| `POST` | `/events/test` | Admin | API key with `events:write` |
 | `GET` | `/features` | Member | Signed-in user only |
 | `GET` | `/goals` | Member | API key with `challenges:read` |
 | `POST` | `/goals` | Admin | API key with `challenges:write` |

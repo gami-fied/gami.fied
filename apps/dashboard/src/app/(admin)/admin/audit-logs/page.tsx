@@ -100,8 +100,11 @@ export default function AdminAuditLogsPage() {
       />
 
       {error && (
-        <div className="p-4 bg-danger-950/40 border border-danger-800 text-danger-300 text-xs">
-          {error}
+        <div role="alert" className="flex items-center justify-between gap-4 p-4 bg-danger-950/40 border border-danger-800 text-danger-300 text-xs">
+          <span>{error}</span>
+          <button type="button" onClick={fetchAuditLogs} className="px-2.5 py-1 border border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800">
+            Retry
+          </button>
         </div>
       )}
 

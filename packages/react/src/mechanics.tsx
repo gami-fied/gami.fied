@@ -1,3 +1,5 @@
+'use client';
+
 import type { BoxOpenResult, PlayerBox, Prize } from '@gami.fied/sdk';
 import { useState } from 'react';
 import { cx, ProgressBar, Status } from './components.js';

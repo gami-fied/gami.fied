@@ -33,6 +33,7 @@ export default function AdminBackupsPage() {
   const toast = useToast();
   const [backups, setBackups] = useState<BackupRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [selectedBackup, setSelectedBackup] = useState<BackupRecord | null>(null);
   const [showRestoreModal, setShowRestoreModal] = useState(false);
@@ -45,9 +46,13 @@ export default function AdminBackupsPage() {
       if (res.ok) {
         const data = await res.json();
         setBackups(data.backups || []);
+        setError(null);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        setError(err.message || 'Failed to fetch platform backups');
       }
     } catch {
-      setBackups([]);
+      setError('Network error fetching platform backups');
     } finally {
       setLoading(false);
     }
@@ -178,6 +183,15 @@ export default function AdminBackupsPage() {
       />
 
       {/* Info Card */}
+      {error && (
+        <div role="alert" className="flex items-center justify-between gap-4 p-4 bg-danger-950/40 border border-danger-800 text-danger-300 text-xs">
+          <span>{error}</span>
+          <Button variant="secondary" size="sm" onClick={fetchBackups}>
+            Retry
+          </Button>
+        </div>
+      )}
+
       <div className="bg-zinc-950 border border-zinc-800 p-4 flex items-start gap-3">
         <ShieldCheck className="w-5 h-5 text-danger-400 shrink-0 mt-0.5" />
         <div className="text-xs text-zinc-300 space-y-1">

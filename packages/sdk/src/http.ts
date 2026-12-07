@@ -19,6 +19,10 @@ export interface HttpRequestOptions {
   headers?: Record<string, string>;
   /** Idempotency key to forward (reused identically across retry attempts) */
   idempotencyKey?: string;
+  /** Optional AbortSignal to cancel the request (and any pending retries). */
+  signal?: AbortSignal;
+  /** Explicitly allow retrying non-idempotent POST/PATCH/DELETE requests without an idempotencyKey. */
+  retryUnsafe?: boolean;
 }
 
 /** Paths for public resources, which use the key's project when no ID is given. */
@@ -27,7 +31,11 @@ export function projectPath(projectId: string | undefined, path: string): string
 }
 
 export class HttpClient {
-  private readonly credentials: Record<string, string>;
+  private readonly apiKeyHeaders: Record<string, string> | null = null;
+  private currentEndUserToken: string | null = null;
+  private readonly getEndUserToken?: () => Promise<string> | string;
+  private readonly onAuthError?: (error: Error) => void;
+  private refreshingToken: Promise<string> | null = null;
   private readonly baseUrl: string;
   private readonly timeout: number;
   private readonly customHeaders: Record<string, string>;
@@ -41,12 +49,14 @@ export class HttpClient {
     }
 
     if (config.apiKey) {
-      this.credentials = { 'x-api-key': config.apiKey.trim() };
-    } else if (config.endUserToken) {
-      this.credentials = { Authorization: `Bearer ${config.endUserToken.trim()}` };
+      this.apiKeyHeaders = { 'x-api-key': config.apiKey.trim() };
+    } else if (config.endUserToken || config.getEndUserToken) {
+      this.currentEndUserToken = config.endUserToken ? config.endUserToken.trim() : null;
+      this.getEndUserToken = config.getEndUserToken;
+      this.onAuthError = config.onAuthError;
     } else {
       throw new GamiAuthenticationError(
-        'Gami SDK client requires an apiKey or endUserToken. Provide one in GamiConfig.'
+        'Gami SDK client requires an apiKey, endUserToken, or getEndUserToken. Provide one in GamiConfig.'
       );
     }
 
@@ -61,6 +71,42 @@ export class HttpClient {
       initialDelayMs: config.retry?.initialDelayMs ?? 300,
       maxDelayMs: config.retry?.maxDelayMs ?? 3000,
     };
+  }
+
+  public get canRefreshToken(): boolean {
+    return Boolean(this.getEndUserToken);
+  }
+
+  /** Deduplicates concurrent end-user token refreshes and updates the active bearer token. */
+  public async refreshToken(): Promise<string | null> {
+    if (!this.getEndUserToken) return null;
+    if (!this.refreshingToken) {
+      this.refreshingToken = Promise.resolve()
+        .then(() => this.getEndUserToken!())
+        .then((next) => {
+          const trimmed = next?.trim();
+          if (!trimmed) throw new GamiAuthenticationError('getEndUserToken returned an empty token.');
+          this.currentEndUserToken = trimmed;
+          return trimmed;
+        })
+        .catch((err: unknown) => {
+          const authErr = err instanceof Error ? err : new GamiAuthenticationError(String(err));
+          this.onAuthError?.(authErr);
+          throw authErr;
+        })
+        .finally(() => {
+          this.refreshingToken = null;
+        });
+    }
+    return this.refreshingToken;
+  }
+
+  private async resolveCredentialHeaders(): Promise<Record<string, string>> {
+    if (this.apiKeyHeaders) return this.apiKeyHeaders;
+    if (!this.currentEndUserToken && this.getEndUserToken) {
+      await this.refreshToken();
+    }
+    return this.currentEndUserToken ? { Authorization: `Bearer ${this.currentEndUserToken}` } : {};
   }
 
   /**
@@ -86,18 +132,33 @@ export class HttpClient {
    * time out or retry, because the caller decides when to stop. Pass `signal` to cancel it.
    */
   public async openStream(path: string, init: { signal?: AbortSignal; headers?: Record<string, string> } = {}): Promise<Response> {
+    const credentials = await this.resolveCredentialHeaders();
     return fetch(this.buildUrl(path), {
       method: 'GET',
       signal: init.signal,
-      headers: { Accept: 'text/event-stream', ...this.credentials, ...this.customHeaders, ...init.headers },
+      headers: { Accept: 'text/event-stream', ...credentials, ...this.customHeaders, ...init.headers },
     });
   }
 
   /**
-   * Safe sleep function for exponential backoff retries
+   * Safe sleep function for exponential backoff retries (cancellable via AbortSignal).
    */
-  private async delay(ms: number): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+  private async delay(ms: number, signal?: AbortSignal): Promise<void> {
+    if (ms <= 0) return;
+    if (signal?.aborted) {
+      throw signal.reason instanceof Error ? signal.reason : new Error('Request aborted');
+    }
+    await new Promise<void>((resolve, reject) => {
+      const onAbort = () => {
+        clearTimeout(timer);
+        reject(signal?.reason instanceof Error ? signal.reason : new Error('Request aborted'));
+      };
+      const timer = setTimeout(() => {
+        signal?.removeEventListener('abort', onAbort);
+        resolve();
+      }, ms);
+      signal?.addEventListener('abort', onAbort, { once: true });
+    });
   }
 
   /**
@@ -108,50 +169,82 @@ export class HttpClient {
     return [408, 429, 500, 502, 503, 504].includes(status);
   }
 
+  private isSafeToRetry(method: string, options: HttpRequestOptions): boolean {
+    if (options.retryUnsafe) return true;
+    if (options.idempotencyKey) return true;
+    return method === 'GET' || method === 'HEAD' || method === 'OPTIONS' || method === 'PUT';
+  }
+
+  private computeRetryDelayMs(attempt: number, retryAfterSeconds?: number): number | null {
+    if (typeof retryAfterSeconds === 'number' && Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0) {
+      const requestedMs = retryAfterSeconds * 1000;
+      if (requestedMs > this.retryConfig.maxDelayMs) {
+        return null;
+      }
+      return Math.round(requestedMs + Math.random() * 100);
+    }
+    const base = Math.min(
+      this.retryConfig.maxDelayMs,
+      this.retryConfig.initialDelayMs * Math.pow(2, attempt - 1)
+    );
+    // Equal jitter: between 50% and 100% of the exponential cap to avoid synchronized retry storms
+    return Math.max(1, Math.round(base * (0.5 + Math.random() * 0.5)));
+  }
+
   /**
    * Executes HTTP request with transient retry logic, reusing the same idempotency key across attempts.
    */
   public async request<T>(options: HttpRequestOptions): Promise<T> {
     const url = this.buildUrl(options.path, options.query);
-    const method = options.method || 'GET';
+    const method = (options.method || 'GET').toUpperCase();
 
-    const headers: Record<string, string> = {
+    const baseHeaders: Record<string, string> = {
       Accept: 'application/json',
-      ...this.credentials,
       ...this.customHeaders,
       ...options.headers,
     };
 
-    if (options.body !== undefined && !headers['Content-Type']) {
-      headers['Content-Type'] = 'application/json';
+    if (options.body !== undefined && !baseHeaders['Content-Type']) {
+      baseHeaders['Content-Type'] = 'application/json';
     }
 
     if (options.idempotencyKey) {
-      headers['Idempotency-Key'] = options.idempotencyKey;
+      baseHeaders['Idempotency-Key'] = options.idempotencyKey;
     }
 
     const bodyData = options.body ? JSON.stringify(options.body) : undefined;
     const maxAttempts = Math.max(1, this.retryConfig.maxRetries + 1);
+    const safeToRetry = this.isSafeToRetry(method, options);
 
     let lastError: Error | null = null;
+    let refreshedAfter401 = false;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), this.timeout);
+      if (options.signal?.aborted) {
+        throw new GamiNetworkError('Request was aborted by caller', { details: options.signal.reason });
+      }
+
+      const credentials = await this.resolveCredentialHeaders();
+      const headers = { ...credentials, ...baseHeaders };
+
+      const timeoutController = new AbortController();
+      const timeoutId = setTimeout(() => timeoutController.abort(), this.timeout);
+      const signal = options.signal
+        ? AbortSignal.any([timeoutController.signal, options.signal])
+        : timeoutController.signal;
 
       try {
         const response = await fetch(url, {
           method,
           headers,
           body: bodyData,
-          signal: controller.signal,
+          signal,
         });
 
         clearTimeout(timeoutId);
 
         // Handle success (2xx)
         if (response.ok) {
-          // Parse JSON if response has content
           const text = await response.text();
           if (!text || text.trim() === '') {
             return {} as T;
@@ -161,6 +254,15 @@ export class HttpClient {
           } catch {
             return text as unknown as T;
           }
+        }
+
+        // Transparent end-user token refresh on 401 (once per request)
+        if (response.status === 401 && this.getEndUserToken && !refreshedAfter401) {
+          refreshedAfter401 = true;
+          await response.body?.cancel().catch(() => undefined);
+          await this.refreshToken();
+          attempt -= 1;
+          continue;
         }
 
         // Parse Error Response Body
@@ -248,31 +350,35 @@ export class HttpClient {
           });
         }
 
-        // Check if transient & retries remaining
-        if (this.isTransient(response.status) && attempt < maxAttempts) {
-          lastError = sdkError;
-          const backoff = Math.min(
-            this.retryConfig.maxDelayMs,
-            this.retryConfig.initialDelayMs * Math.pow(2, attempt - 1)
-          );
-          await this.delay(backoff);
-          continue;
+        // Check if transient, safe to retry & retries remaining
+        if (safeToRetry && this.isTransient(response.status) && attempt < maxAttempts) {
+          const retryAfterSecs = sdkError instanceof GamiRateLimitError ? sdkError.retryAfterSeconds : undefined;
+          const backoff = this.computeRetryDelayMs(attempt, retryAfterSecs);
+          if (backoff !== null) {
+            lastError = sdkError;
+            await this.delay(backoff, options.signal);
+            continue;
+          }
         }
 
         throw sdkError;
       } catch (err: unknown) {
         clearTimeout(timeoutId);
 
+        if (options.signal?.aborted) {
+          throw new GamiNetworkError('Request was aborted by caller', { details: err });
+        }
+
         // If it's already an instance of GamiError, check retry eligibility or rethrow
         if (err instanceof GamiError) {
-          if (this.isTransient(err.status) && attempt < maxAttempts) {
-            lastError = err;
-            const backoff = Math.min(
-              this.retryConfig.maxDelayMs,
-              this.retryConfig.initialDelayMs * Math.pow(2, attempt - 1)
-            );
-            await this.delay(backoff);
-            continue;
+          if (safeToRetry && this.isTransient(err.status) && attempt < maxAttempts) {
+            const retryAfterSecs = err instanceof GamiRateLimitError ? err.retryAfterSeconds : undefined;
+            const backoff = this.computeRetryDelayMs(attempt, retryAfterSecs);
+            if (backoff !== null) {
+              lastError = err;
+              await this.delay(backoff, options.signal);
+              continue;
+            }
           }
           throw err;
         }
@@ -285,14 +391,13 @@ export class HttpClient {
 
         const netError = new GamiNetworkError(sanitizeMessage(msg), { details: err });
 
-        if (attempt < maxAttempts) {
-          lastError = netError;
-          const backoff = Math.min(
-            this.retryConfig.maxDelayMs,
-            this.retryConfig.initialDelayMs * Math.pow(2, attempt - 1)
-          );
-          await this.delay(backoff);
-          continue;
+        if (safeToRetry && attempt < maxAttempts) {
+          const backoff = this.computeRetryDelayMs(attempt);
+          if (backoff !== null) {
+            lastError = netError;
+            await this.delay(backoff, options.signal);
+            continue;
+          }
         }
 
         throw netError;

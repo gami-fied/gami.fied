@@ -36,8 +36,8 @@ describe('permission map', () => {
     });
   });
 
-  it('lets members send test events and manage notifications', () => {
-    expect(resolveProjectPermission('POST', `${P}/events/test`).minRole).toBe('member');
+  it('restricts test events to admins and lets members manage notifications', () => {
+    expect(resolveProjectPermission('POST', `${P}/events/test`).minRole).toBe('admin');
     expect(
       resolveProjectPermission('POST', `${P}/users/:userId/notifications/read-all`).minRole
     ).toBe('member');

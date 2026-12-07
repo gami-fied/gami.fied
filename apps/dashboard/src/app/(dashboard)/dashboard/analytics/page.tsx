@@ -76,6 +76,7 @@ export default function AnalyticsPage() {
   const [activeTab, setActiveTab] = useState<AnalyticsTab>('overview');
 
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [overview, setOverview] = useState<OverviewMetrics | null>(null);
   const [userMetrics, setUserMetrics] = useState<UserMetrics | null>(null);
   const [eventMetrics, setEventMetrics] = useState<EventMetrics | null>(null);
@@ -105,7 +106,11 @@ export default function AnalyticsPage() {
       const res = await apiFetch(`/api/projects/${selectedProject.id}/analytics/${section}${q}`, {
         credentials: 'include',
       });
-      if (res.ok) apply(await res.json());
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || `Failed to load ${section} analytics`);
+      }
+      apply(await res.json());
     };
 
     const loaders = {
@@ -118,9 +123,10 @@ export default function AnalyticsPage() {
     };
 
     try {
+      setError(null);
       await Promise.all(TAB_SECTIONS[activeTab].map((section) => loaders[section]()));
-    } catch {
-      // Silently catch network errors
+    } catch (err: unknown) {
+      setError((err as Error)?.message || 'Could not load analytics right now.');
     } finally {
       setLoading(false);
     }
@@ -232,6 +238,15 @@ export default function AnalyticsPage() {
       />
 
       {/* Tabs */}
+      {error && (
+        <div role="alert" className="flex items-center justify-between gap-4 border border-danger-800 bg-danger-950/40 p-4 text-xs text-danger-300">
+          <span>{error}</span>
+          <Button variant="secondary" size="sm" onClick={fetchAnalytics}>
+            Retry
+          </Button>
+        </div>
+      )}
+
       <div className="page-toolbar flex border-b border-zinc-800 gap-6 text-xs">
         {(
           [

@@ -40,7 +40,7 @@ const IDEMPOTENCY_MISMATCH_MESSAGE =
   'The Idempotency-Key has already been used with a different request payload.';
 const USER_DEACTIVATED_MESSAGE = 'User account is deactivated in this project';
 
-async function authorizeIngestion(request: FastifyRequest, reply: FastifyReply) {
+async function authorizeIngestion(request: FastifyRequest, reply: FastifyReply, weight = 1) {
   const deny = (status: number, code: string, message: string) => {
     reply.status(status).send({ code, message });
     return null;
@@ -62,8 +62,8 @@ async function authorizeIngestion(request: FastifyRequest, reply: FastifyReply) 
   if (!ipAllowed(request.ip, policy.apiIpAllowlist)) {
     return deny(403, 'IP_NOT_ALLOWED', 'This API key cannot be used from this address');
   }
-  if (!(await checkPolicyRateLimit(request, reply, authResult.project.id, policy.eventsPerMinute))) return null;
-  return (await checkRateLimit(request, reply, authResult.project.id)) ? authResult.project : null;
+  if (!(await checkPolicyRateLimit(request, reply, authResult.project.id, policy.eventsPerMinute, weight))) return null;
+  return (await checkRateLimit(request, reply, authResult.project.id, weight)) ? authResult.project : null;
 }
 
 const batchIngestionSchema = z.object({ events: z.array(eventIngestionSchema).min(1).max(100) });
@@ -114,8 +114,8 @@ export async function eventRoutes(fastify: FastifyInstance) {
       }
     }
 
-    // Verify Payload JSON Size
-    if (JSON.stringify(payload).length > 65536) {
+    // Verify Payload JSON Size (UTF-8 byte length)
+    if (Buffer.byteLength(JSON.stringify(payload), 'utf8') > 65536) {
       return reply.status(413).send({
         error: {
           code: 'PAYLOAD_TOO_LARGE',
@@ -171,7 +171,9 @@ export async function eventRoutes(fastify: FastifyInstance) {
 
   // Up to 100 events. Each one succeeds or fails alone, so a retry only needs the failed ones.
   fastify.post('/v1/events/batch', { bodyLimit: 1024 * 1024 }, async (request, reply) => {
-    const project = await authorizeIngestion(request, reply);
+    const rawEvents = (request.body as { events?: unknown[] } | undefined)?.events;
+    const weight = Array.isArray(rawEvents) ? Math.min(100, Math.max(1, rawEvents.length)) : 1;
+    const project = await authorizeIngestion(request, reply, weight);
     if (!project) return reply;
 
     const parsed = batchIngestionSchema.safeParse(request.body);
@@ -181,6 +183,20 @@ export async function eventRoutes(fastify: FastifyInstance) {
         message: 'Invalid batch request',
         details: parsed.error.format(),
       });
+    }
+
+    for (let i = 0; i < parsed.data.events.length; i++) {
+      const item = parsed.data.events[i]!;
+      if (Buffer.byteLength(JSON.stringify(item.payload), 'utf8') > 65536) {
+        return reply.status(413).send({
+          error: {
+            code: 'PAYLOAD_TOO_LARGE',
+            message: `Event at index ${i} JSON payload size exceeds 64KB limit`,
+          },
+          message: `Event at index ${i} JSON payload size exceeds 64KB limit`,
+          code: 'PAYLOAD_TOO_LARGE',
+        });
+      }
     }
 
     const ingested = await ingestEvents(

@@ -77,15 +77,18 @@ export function isRetryableHttpStatus(status: number): boolean {
  */
 export async function dispatchPendingWebhooks(
   limit = 50,
-  forceNow?: Date
+  forceNow?: Date,
+  options: { skipReclaim?: boolean; signal?: AbortSignal } = {}
 ): Promise<WebhookDispatcherStats> {
   const settings = await getPlatformSettings('webhooks');
   const now = forceNow ?? new Date();
-  const recoveredCount = await reclaimStaleRows(
-    webhookOutbox,
-    STALE_WEBHOOK_PROCESSING_THRESHOLD_MS,
-    now
-  );
+  const recoveredCount = options.skipReclaim
+    ? 0
+    : await reclaimStaleRows(
+        webhookOutbox,
+        STALE_WEBHOOK_PROCESSING_THRESHOLD_MS,
+        now
+      );
   const claimed = settings.enabled ? await claimDueRows(webhookOutbox, limit, forceNow) : [];
 
   const stats: WebhookDispatcherStats = {
@@ -114,7 +117,7 @@ export async function dispatchPendingWebhooks(
     MAX_CONCURRENT_WEBHOOK_ENDPOINTS,
     async ([endpointId, records]) => {
       const endpoint = endpoints.find((candidate) => candidate.id === endpointId);
-      await sendToEndpoint(endpoint, records, { now, deadline, stats, delivery });
+      await sendToEndpoint(endpoint, records, { now, deadline, stats, delivery, signal: options.signal });
     }
   );
 
@@ -133,18 +136,19 @@ async function sendToEndpoint(
     deadline: number;
     stats: WebhookDispatcherStats;
     delivery: DeliveryLimits;
+    signal?: AbortSignal;
   }
 ): Promise<void> {
-  const { now, deadline, stats, delivery } = context;
+  const { now, deadline, stats, delivery, signal } = context;
 
   try {
     for (const [index, record] of records.entries()) {
-      if (Date.now() >= deadline) {
+      if (signal?.aborted || Date.now() >= deadline) {
         stats.releasedCount += await releaseRecords(records.slice(index), now);
         return;
       }
 
-      const outcome = await attemptDelivery(record, endpoint, delivery.timeoutMs);
+      const outcome = await attemptDelivery(record, endpoint, delivery.timeoutMs, signal);
       await saveOutcome(record, endpoint, outcome, now, delivery.maxAttempts);
       stats.processedCount++;
       if (outcome.kind === 'delivered') stats.deliveredCount++;
@@ -167,7 +171,8 @@ async function sendToEndpoint(
 async function attemptDelivery(
   record: WebhookOutboxRecord,
   endpoint: WebhookEndpoint | undefined,
-  timeoutMs: number
+  timeoutMs: number,
+  parentSignal?: AbortSignal
 ): Promise<DeliveryOutcome> {
   if (!endpoint || endpoint.projectId !== record.projectId || !endpoint.active) {
     return { kind: 'failed', error: 'Webhook endpoint deactivated or deleted' };
@@ -204,7 +209,9 @@ async function attemptDelivery(
       },
       body: rawBody,
       redirect: 'manual', // Disable redirects to prevent SSRF bypass
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: parentSignal
+        ? AbortSignal.any([AbortSignal.timeout(timeoutMs), parentSignal])
+        : AbortSignal.timeout(timeoutMs),
     });
 
     // Unread bodies keep the connection busy, and the content is not used.

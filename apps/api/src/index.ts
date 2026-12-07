@@ -112,10 +112,13 @@ export function trustProxySetting(value: string | undefined): boolean | number |
   return entries.join(',');
 }
 
-/** Routes registered by the most recent `buildServer` calls, used to generate documentation. */
+/** Routes registered by the most recent `buildServer` call, used to generate documentation. */
 export const registeredRoutes: { method: string; url: string }[] = [];
 
+let cachedOpenApiSpec: string | null = null;
+
 export async function buildServer() {
+  registeredRoutes.length = 0;
   // Rules that use plugin actions are checked against the plugins installed here.
   await loadPlugins();
   const fastify = Fastify({
@@ -197,9 +200,13 @@ export async function buildServer() {
     }
   );
 
-  // Serve OpenAPI 3.1 Specification JSON
+  // Serve OpenAPI 3.1 Specification JSON (cached in memory after first load)
   fastify.get('/openapi.json', async (_request, reply) => {
     try {
+      if (cachedOpenApiSpec !== null) {
+        return reply.type('application/json').send(cachedOpenApiSpec);
+      }
+
       const __dirname = path.dirname(fileURLToPath(import.meta.url));
       const possiblePaths = [
         path.resolve(__dirname, '../../../../docs/openapi.json'),
@@ -208,9 +215,12 @@ export async function buildServer() {
       ];
 
       for (const p of possiblePaths) {
-        if (fs.existsSync(p)) {
-          const content = fs.readFileSync(p, 'utf-8');
+        try {
+          const content = await fs.promises.readFile(p, 'utf-8');
+          cachedOpenApiSpec = content;
           return reply.type('application/json').send(content);
+        } catch {
+          // Try next candidate path
         }
       }
 

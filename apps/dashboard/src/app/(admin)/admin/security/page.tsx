@@ -46,6 +46,10 @@ export default function AdminSecurityPage() {
             ...data.security,
           }));
         }
+        setError(null);
+      } else {
+        const err = await secRes.json().catch(() => ({}));
+        setError(err.message || 'Failed to fetch security settings');
       }
 
       if (smtpRes.ok) {
@@ -127,9 +131,14 @@ export default function AdminSecurityPage() {
       />
 
       {error && (
-        <div className="p-4 bg-danger-950/40 border border-danger-800 text-danger-300 text-xs flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 text-danger-400 shrink-0" />
-          <span>{error}</span>
+        <div role="alert" className="p-4 bg-danger-950/40 border border-danger-800 text-danger-300 text-xs flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-danger-400 shrink-0" />
+            <span>{error}</span>
+          </div>
+          <Button variant="secondary" size="sm" onClick={fetchSecurityConfig}>
+            Retry
+          </Button>
         </div>
       )}
 

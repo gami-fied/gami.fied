@@ -21,6 +21,8 @@ function listIncludes(list: unknown[], value: unknown): boolean {
   );
 }
 
+const FORBIDDEN_PATH_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 export function resolveFieldPath(obj: Record<string, unknown>, path: string): unknown {
   if (!path || typeof path !== 'string') return undefined;
 
@@ -28,7 +30,13 @@ export function resolveFieldPath(obj: Record<string, unknown>, path: string): un
   let current: unknown = obj;
 
   for (const part of parts) {
-    if (current === null || current === undefined || typeof current !== 'object') {
+    if (
+      FORBIDDEN_PATH_KEYS.has(part) ||
+      current === null ||
+      current === undefined ||
+      typeof current !== 'object' ||
+      !Object.prototype.hasOwnProperty.call(current, part)
+    ) {
       return undefined;
     }
     current = (current as Record<string, unknown>)[part];

@@ -103,7 +103,6 @@ const READ_ONLY_POST_PATTERNS = [/^rules\/preview$/, /^rules\/simulate$/, /^segm
 
 /** Writes that any project member may perform. */
 const MEMBER_WRITE_PATTERNS = [
-  /^events\/test$/,
   /^users\/[^/]+\/notifications(\/|$)/,
   /^users\/[^/]+\/notification-preferences$/,
 ];

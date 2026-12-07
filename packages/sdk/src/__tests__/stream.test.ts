@@ -130,4 +130,29 @@ describe('gami.me.subscribe', () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
+
+  it('refreshes token on 401 and reconnects SSE stream when getEndUserToken is provided', async () => {
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('expired', { status: 401 }))
+      .mockResolvedValueOnce(streamOf('event: xp\ndata: {"totalXp":42}\n\n'))
+      .mockImplementation(() => new Promise(() => undefined));
+    global.fetch = mockFetch;
+
+    const getEndUserToken = vi.fn().mockResolvedValue('geu_refreshed');
+    const gami = new Gami({
+      endUserToken: 'geu_old',
+      getEndUserToken,
+      baseUrl: 'http://api.test',
+    });
+
+    const xp: number[] = [];
+    const live = gami.me.subscribe({ onXp: (u) => xp.push(u.totalXp) });
+
+    await waitFor(() => xp.length === 1);
+    expect(xp).toEqual([42]);
+    expect(getEndUserToken).toHaveBeenCalledTimes(1);
+    expect(mockFetch.mock.calls[1]![1].headers.Authorization).toBe('Bearer geu_refreshed');
+    live.close();
+  });
 });

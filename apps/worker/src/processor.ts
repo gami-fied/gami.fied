@@ -15,6 +15,7 @@ import { joinLeaguesForUser } from '@gami/leaderboards';
 import { qualifyReferral } from '@gami/rewards';
 import { featuresFor } from '@gami/database';
 import { checkVelocity } from './abuse.js';
+import { isOutboxPollerActive } from './outbox-poller.js';
 import { payGoalPrizes, processSharedGoalsForEvent } from './mechanics.js';
 
 const log = createLogger('Processor');
@@ -76,12 +77,14 @@ export async function processEventJob(
 
   // Features the administrator turned off for this organization are skipped.
   const on = await featuresFor(await organizationOfProject(evt.projectId));
+  const stepErrors: { step: string; error: unknown }[] = [];
 
   // 4. Count the event toward streaks, with failure isolation
   try {
     if (on.streaks) await processStreaksForEvent(eventData);
   } catch (streakErr) {
     eventLog.error('Streak processing failed', streakErr);
+    stepErrors.push({ step: 'streaks', error: streakErr });
   }
 
   // 5. Move achievements that measure progress themselves, with failure isolation
@@ -89,6 +92,7 @@ export async function processEventJob(
     if (on.achievements) await processAchievementCriteriaForEvent(eventData);
   } catch (achievementErr) {
     eventLog.error('Achievement progress failed', achievementErr);
+    stepErrors.push({ step: 'achievements', error: achievementErr });
   }
 
   // An invite counts once the new player sends the program's qualifying event.
@@ -97,6 +101,7 @@ export async function processEventJob(
       if (on.referrals) await qualifyReferral(evt.projectId, evt.userId, evt.type);
     } catch (referralErr) {
       eventLog.error('Referral check failed', referralErr);
+      stepErrors.push({ step: 'referrals', error: referralErr });
     }
   }
 
@@ -104,10 +109,11 @@ export async function processEventJob(
   try {
     if (on.challenges) {
       await processChallengesForEvent(eventData, { journeys: on.journeys });
-      await dispatchPendingChallengeRewards(50);
+      if (!isOutboxPollerActive()) await dispatchPendingChallengeRewards(50);
     }
   } catch (chErr) {
     eventLog.error('Challenge processing failed', chErr);
+    stepErrors.push({ step: 'challenges', error: chErr });
   }
 
   // Shared goals: everyone, or the player's team, moves one total together.
@@ -118,6 +124,7 @@ export async function processEventJob(
     }
   } catch (goalErr) {
     eventLog.error('Shared goal processing failed', goalErr);
+    stepErrors.push({ step: 'shared_goals', error: goalErr });
   }
 
   // Someone earning or sending events unusually fast is flagged for review.
@@ -126,6 +133,7 @@ export async function processEventJob(
       await checkVelocity(evt.projectId, evt.userId);
     } catch (abuseErr) {
       eventLog.error('Velocity check failed', abuseErr);
+      stepErrors.push({ step: 'velocity', error: abuseErr });
     }
   }
 
@@ -135,18 +143,30 @@ export async function processEventJob(
       if (on.leagues) await joinLeaguesForUser(evt.projectId, evt.userId);
     } catch (leagueErr) {
       eventLog.error('League placement failed', leagueErr);
+      stepErrors.push({ step: 'leagues', error: leagueErr });
     }
   }
 
-  // 7. Dispatch pending notifications with Failure Isolation
-  try {
-    await dispatchPendingNotifications(50);
-  } catch (notifErr) {
-    eventLog.error('Notification dispatch failed', notifErr);
+  // 7. Dispatch pending notifications when running standalone (worker poller drains them in production)
+  if (!isOutboxPollerActive()) {
+    try {
+      await dispatchPendingNotifications(50);
+    } catch (notifErr) {
+      eventLog.error('Notification dispatch failed', notifErr);
+      stepErrors.push({ step: 'notifications', error: notifErr });
+    }
   }
 
   // Let open streams know there is something new to read. It never blocks or fails the event.
   if (on.realtime) void publishRealtime({ projectId: evt.projectId, userId: evt.userId });
+
+  if (stepErrors.length > 0) {
+    const failedSteps = stepErrors.map((entry) => entry.step).join(', ');
+    throw new AggregateError(
+      stepErrors.map((entry) => entry.error),
+      `Event ${evt.id} failed in processing stage(s): ${failedSteps}`
+    );
+  }
 
   return {
     eventId: evt.id,

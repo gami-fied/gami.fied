@@ -164,5 +164,5 @@ const ssrfSafeAgent = new Agent({ connect: { lookup: guardedLookup as never } })
 
 /** Sends an outbound request whose connection can only reach public addresses. */
 export function fetchWithSsrfProtection(url: string, init: RequestInit): Promise<Response> {
-  return undiciFetch(url, { ...init, dispatcher: ssrfSafeAgent });
+  return undiciFetch(url, { redirect: 'manual', ...init, dispatcher: ssrfSafeAgent });
 }
