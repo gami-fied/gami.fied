@@ -150,7 +150,9 @@ describe('hardening', () => {
     expect((await me(await newToken())).statusCode).toBe(200);
 
     // The counter behind this is not part of a user as the API shows one.
-    const user = await withKey(serverKey, 'GET', `/v1/users/${userId}`);
+    // serverKey already used its 3-call RATE_LIMIT_KEY_MAX budget on the two token mints and revoke call.
+    const readKey = (await createApiKey(projectId, 'ReadUser', ['users:read'])).rawSecret;
+    const user = await withKey(readKey, 'GET', `/v1/users/${userId}`);
     expect(user.statusCode).toBe(200);
     expect(JSON.parse(user.payload)).not.toHaveProperty('tokenVersion');
   });
