@@ -24,7 +24,7 @@
     "@gami/config": "workspace:*",
     "@gami/database": "workspace:*",
     "drizzle-orm": "^0.45.4",
-    "nodemailer": "^10.6.1"
+    "nodemailer": "^10.6.3"
   },
   "devDependencies": {
     "@types/nodemailer": "^8.0.2",
