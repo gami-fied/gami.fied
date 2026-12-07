@@ -17,14 +17,14 @@
   "dependencies": {
     "@gami/config": "workspace:*",
     "@gami/database": "workspace:*",
-    "bullmq": "^6.7.6",
+    "bullmq": "^6.7.10",
     "drizzle-orm": "^0.45.4",
-    "ioredis": "^6.0.0"
+    "ioredis": "^6.1.0"
   },
   "devDependencies": {
     "@types/ioredis": "^5.0.0",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "typescript": "^6.0.3",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   }
 }
