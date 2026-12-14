@@ -20,7 +20,7 @@
   },
   "dependencies": {
     "@fastify/cors": "^11.4.3",
-    "@fastify/helmet": "^13.2.0",
+    "@fastify/helmet": "^13.2.1",
     "@gami/challenges": "workspace:*",
     "@gami/config": "workspace:*",
     "@gami/database": "workspace:*",
@@ -38,7 +38,7 @@
   },
   "devDependencies": {
     "@gami.fied/sdk": "workspace:*",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
