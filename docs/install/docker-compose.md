@@ -21,7 +21,13 @@ cp env.example .env
 
 ## Fill in the secrets
 
-Open `.env` and give each of these a long random value. `openssl rand -hex 32` makes one.
+From a repository checkout, generate all five secrets in one command (reads `env.example` or `.env.production.example`, writes `.env` with `0600` permissions, and keeps any already-configured non-empty values; supports `--dry-run` and `--output <path>`):
+
+```bash
+pnpm init-env
+```
+
+Or open `.env` and give each of these a long random value manually (`openssl rand -hex 32` makes one):
 
 | Variable | What it is for |
 | :--- | :--- |

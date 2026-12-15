@@ -39,11 +39,18 @@ x-hardening: &hardening
   security_opt: ['no-new-privileges:true']
   tmpfs: ['/tmp']
 
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: '10m'
+    max-file: '5'
+
 services:
   postgres:
     image: postgres:17-alpine
-    container_name: gami-postgres-prod
     restart: unless-stopped
+    mem_limit: 1g
+    logging: *logging
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-gami_prod}
       POSTGRES_USER: ${POSTGRES_USER:-gami}
@@ -64,8 +71,9 @@ services:
 
   redis:
     image: redis:7-alpine
-    container_name: gami-redis-prod
     restart: unless-stopped
+    mem_limit: 256m
+    logging: *logging
     command: ['sh', '-c', 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
@@ -86,7 +94,8 @@ services:
   migration:
     <<: *hardening
     image: ${GAMI_REGISTRY:-ghcr.io/gami-fied}/gami-api:${GAMI_VERSION:-latest}
-    container_name: gami-migration-prod
+    mem_limit: 512m
+    logging: *logging
     command: ['node', 'packages/database/dist/migrate.js']
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-gami}:${POSTGRES_PASSWORD}@gami-postgres:5432/${POSTGRES_DB:-gami_prod}
@@ -100,8 +109,9 @@ services:
   api:
     <<: *hardening
     image: ${GAMI_REGISTRY:-ghcr.io/gami-fied}/gami-api:${GAMI_VERSION:-latest}
-    container_name: gami-api-prod
     restart: unless-stopped
+    mem_limit: 512m
+    logging: *logging
     ports:
       # Reachable from this machine only, for a reverse proxy to sit in front. See BIND_ADDRESS in the env file.
       - '${BIND_ADDRESS:-127.0.0.1}:${PORT:-3001}:3001'
@@ -146,8 +156,9 @@ services:
   worker:
     <<: *hardening
     image: ${GAMI_REGISTRY:-ghcr.io/gami-fied}/gami-worker:${GAMI_VERSION:-latest}
-    container_name: gami-worker-prod
     restart: unless-stopped
+    mem_limit: 512m
+    logging: *logging
     environment:
       <<: *app-environment
       OUTBOX_POLL_INTERVAL_MS: 1000
@@ -158,6 +169,16 @@ services:
         condition: service_healthy
       migration:
         condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'node -e "try{const age=Date.now()-require(\"fs\").statSync(\"/tmp/worker-healthy\").mtimeMs;process.exit(age<30000?0:1)}catch{process.exit(1)}"',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
     networks:
       - gami-prod-network
 
@@ -165,8 +186,9 @@ services:
     <<: *hardening
     tmpfs: ['/tmp', '/app/apps/dashboard/.next/cache']
     image: ${GAMI_REGISTRY:-ghcr.io/gami-fied}/gami-dashboard:${GAMI_VERSION:-latest}
-    container_name: gami-dashboard-prod
     restart: unless-stopped
+    mem_limit: 512m
+    logging: *logging
     ports:
       - '${BIND_ADDRESS:-127.0.0.1}:${DASHBOARD_PORT:-3000}:3000'
     environment:

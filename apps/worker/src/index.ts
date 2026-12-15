@@ -1,3 +1,4 @@
+import { unlinkSync, writeFileSync } from 'node:fs';
 import { validateProductionConfig, createLogger } from '@gami/config';
 import {
   getQueueConfig,
@@ -70,6 +71,30 @@ worker.on('failed', (job, err) => {
 
 log.info('Worker listening', { queue: cfg.queueName, concurrency });
 
+/** Refreshed on an interval so the container healthcheck can verify liveness under `read_only: true`. */
+const HEALTH_FILE = process.env['WORKER_HEALTH_FILE'] || '/tmp/worker-healthy';
+const HEALTH_INTERVAL_MS = 10_000;
+
+function touchHealthFile(): void {
+  try {
+    writeFileSync(HEALTH_FILE, String(Date.now()));
+  } catch {
+    // Non-fatal on hosts without /tmp (e.g. local Windows dev).
+  }
+}
+
+function removeHealthFile(): void {
+  try {
+    unlinkSync(HEALTH_FILE);
+  } catch {
+    // Ignore if already absent.
+  }
+}
+
+touchHealthFile();
+const healthTimer = setInterval(touchHealthFile, HEALTH_INTERVAL_MS);
+healthTimer.unref();
+
 /** Longest a shutdown waits for running work before giving up, so a stuck job can't block it. */
 const SHUTDOWN_GRACE_MS = 30_000;
 
@@ -78,6 +103,8 @@ let shuttingDown = false;
 const handleShutdown = async (signal: string) => {
   if (shuttingDown) return;
   shuttingDown = true;
+  clearInterval(healthTimer);
+  removeHealthFile();
   log.info('Shutting down', { signal });
 
   const finish = (async () => {
