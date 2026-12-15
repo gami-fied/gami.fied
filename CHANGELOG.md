@@ -4,6 +4,49 @@ All notable changes to Gami.Fied are recorded here. Versions follow
 [Semantic Versioning](https://semver.org), and the public API is the `/v1` routes described in
 [`docs/openapi.json`](docs/openapi.json).
 
+## [1.3.4] - 2026-12-15
+
+Self-hosting scaling and one-command secret setup, QuickStart and Analytics quality-of-life improvements, warm-paper light-theme parity across the dashboard and website, a modularized `RulesView` on TanStack Query, engine edge-case fixes, and a comprehensive unit, headless Chromium browser, and Docker E2E testing safety net. There are no breaking changes and no database migrations.
+
+### Run it
+
+```bash
+curl -LO https://github.com/gami-fied/gami.fied/releases/download/v1.3.4/docker-compose.yml
+curl -LO https://github.com/gami-fied/gami.fied/releases/download/v1.3.4/env.example
+cp env.example .env
+```
+
+Generate the five required secrets with `pnpm init-env` (or fill them in `.env` manually), then run `docker compose up -d`. Images are published for `linux/amd64` and `linux/arm64`.
+
+### Packages
+
+- `@gami.fied/sdk`, `@gami.fied/react` and `@gami.fied/elements` 1.3.4: `@gami.fied/react` adds real headless Chromium + `axe-core` browser tests; runtime packages stay version-aligned with the server.
+
+### Added
+
+- Added a one-command `.env` secret bootstrapper (`scripts/init-env.mjs` / `pnpm init-env`) that populates empty required secrets (`POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `BETTER_AUTH_SECRET`, `ENCRYPTION_MASTER_KEY`, `PLATFORM_BOOTSTRAP_SECRET`) using `crypto.randomBytes(32).toString('hex')` without overwriting configured values, sets `0600` permissions, and supports `--dry-run` and `--output`.
+- Added a Docker `healthcheck` to the `worker` service (backed by `/tmp/worker-healthy` heartbeats), a shared `json-file` log rotation anchor (`max-size: 10m`, `max-file: 5`), and per-service `mem_limit` caps in `docker-compose.yml`.
+- Added deterministic unit test suites for `@gami/rewards` (FIFO wallet lots, expiry warnings, XP, achievements, prizes, journeys, referrals) and `@gami/ui` (controls, dropdown, rule builders), expanded `apps/worker` unit tests (`processor`, `outbox-poller`, `streak-processor`, `maintenance`, `lifecycle`, `xp-policy`, `abuse`, `mechanics`), added Testing Library component and hook tests in `apps/dashboard`, added headless Chromium + `axe-core` browser tests for `@gami.fied/react`, and added a mutating CRUD Playwright E2E suite (`apps/dashboard/scripts/e2e-crud.mjs`) in CI.
+
+### Changed
+
+- Removed hardcoded `container_name` fields from all services in `docker-compose.yml` so operators can scale workers (`docker compose up -d --scale worker=2`) or run multiple stacks on a single host.
+- Polished dashboard `QuickStart` with one-click Copy buttons (including a non-HTTPS clipboard fallback) for both the one-time raw API key and sample code, 5-language snippet tabs (`TypeScript SDK`, `cURL`, `Node.js`, `Python`, `Next.js / React`), starter API key scope presets (`events:write` vs `events:write` + `levels:read` + `users:write`), idempotent retries after partial failures, and a direct link to **Delivery Health** (`/dashboard/system`).
+- Upgraded Analytics (`/dashboard/analytics`) with accessible keyboard-navigable `<Tabs>`, URL query-parameter persistence (`tab`, `range`, `startDate`, `endDate`), a guard against premature `range=custom` fetches before both dates are set, and authenticated `Blob` CSV downloads with toast feedback.
+- Unified the Dashboard light theme (`html.light`) with the Website and Docs warm-paper palette (`#f6f4ef` canvas, `#fdfcfa` cards, `#e6e2da` borders, `#67676f` muted text) via shared `--light-*` tokens in `packages/ui/tokens.css`.
+- Split the 1,104-line `RulesView` into modular sub-components and migrated `useRules` and `UserDetailView` onto `@tanstack/react-query` (`useQuery` / `useMutation`).
+- Memoized `Intl.DateTimeFormat` instances per timezone in a bounded 256-entry LRU cache in `packages/progression/src/streaks.ts`.
+
+### Fixed
+
+- Fixed shared team goal contributions and payouts when a player switches teams during an active goal: paid rows remain immutable (`paidAt`), unpaid rows transition cleanly to the new active team and reset their amount, payouts key idempotently on `(goalId, userId)`, `goalsForPlayer` scopes `myContribution` to the active team, and deleting a team removes only unpaid contributions.
+- Fixed `dashboard-context.tsx` keeping stale `selectedProject` and `selectedOrg` references after project/organization updates, so saved settings (`environment`, `promotesToProjectId`, `name`) reflect immediately without a page reload.
+- Updated `apps/dashboard/scripts/walk.mjs` to select the `cURL` tab in `QuickStart` before verifying the sample request.
+
+### Upgrading from 1.3.3
+
+Pull the `v1.3.4` images (or set `GAMI_VERSION=1.3.4`) and run `docker compose up -d`. No database migrations or `.env` changes are required. `docker-compose.yml` no longer hardcodes `container_name` values; existing named Docker volumes are unchanged so your data stays intact.
+
 ## [1.3.3] - 2026-12-07
 
 Hardening, reliability, SDK, and dashboard quality-of-life release across the API, worker, SDK packages, and web apps. There are no breaking changes, no `.env` changes, and no database migrations.
