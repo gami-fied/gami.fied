@@ -54,24 +54,48 @@ export interface StreakUpdate {
 
 export const EMPTY_STREAK: StreakState = { current: 0, longest: 0, lastPeriod: null, freezes: 0 };
 
-export function isValidTimeZone(timeZone: string): boolean {
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone });
-    return true;
-  } catch {
-    return false;
+const TIMEZONE_CACHE_LIMIT = 256;
+// Cache valid 'en-CA' formatters and `null` for invalid time zones so `isValidTimeZone` and
+// `localDayIndex` share one lookup instead of constructing two formatters on every call.
+const timeZoneFormatterCache = new Map<string, Intl.DateTimeFormat | null>();
+
+function getTimeZoneFormatter(timeZone: string): Intl.DateTimeFormat | null {
+  if (timeZoneFormatterCache.has(timeZone)) {
+    const cached = timeZoneFormatterCache.get(timeZone)!;
+    // Refresh insertion order for LRU eviction so hot zones (e.g. 'UTC') stay cached.
+    timeZoneFormatterCache.delete(timeZone);
+    timeZoneFormatterCache.set(timeZone, cached);
+    return cached;
   }
+
+  let formatter: Intl.DateTimeFormat | null;
+  try {
+    formatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+  } catch {
+    formatter = null;
+  }
+
+  if (timeZoneFormatterCache.size >= TIMEZONE_CACHE_LIMIT) {
+    const oldest = timeZoneFormatterCache.keys().next().value;
+    if (oldest !== undefined) timeZoneFormatterCache.delete(oldest);
+  }
+  timeZoneFormatterCache.set(timeZone, formatter);
+  return formatter;
+}
+
+export function isValidTimeZone(timeZone: string): boolean {
+  return getTimeZoneFormatter(timeZone) !== null;
 }
 
 /** Days since 1970-01-01 of the calendar date `at` falls on in `timeZone`. */
 export function localDayIndex(at: Date, timeZone: string): number {
-  const zone = isValidTimeZone(timeZone) ? timeZone : 'UTC';
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: zone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(at);
+  const formatter = getTimeZoneFormatter(timeZone) ?? getTimeZoneFormatter('UTC')!;
+  const parts = formatter.formatToParts(at);
 
   const value = (type: string) => Number(parts.find((part) => part.type === type)?.value);
   return Math.floor(Date.UTC(value('year'), value('month') - 1, value('day')) / 86_400_000);

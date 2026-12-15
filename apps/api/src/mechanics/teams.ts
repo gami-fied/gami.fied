@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { db, endUsers, isUniqueViolation, sharedGoalContributions, sharedGoalProgress, sharedGoals, teamMembers, teams, userXpBalances, type SharedGoal, type Team } from '@gami/database';
 import type { Prize } from '@gami/rewards';
-import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { requireProjectAccess } from '../authorization/index.js';
@@ -165,7 +165,9 @@ export async function goalsForPlayer(projectId: string, userId: string, now: Dat
     .map((goal) => {
       const scopeKey = goal.scope === 'team' ? (team?.id ?? null) : 'all';
       const row = scopeKey ? progress.find((entry) => entry.goalId === goal.id && entry.scopeKey === scopeKey) : undefined;
-      const contribution = mine.find((entry) => entry.goalId === goal.id);
+      // Match the player's contribution to the active scopeKey so switching teams does not display
+      // a prior team's contribution (or an already-paid prior team row) under the new team's total.
+      const contribution = scopeKey ? mine.find((entry) => entry.goalId === goal.id && entry.scopeKey === scopeKey) : undefined;
       const total = Math.min(goal.target, row?.progress ?? 0);
       return {
         key: goal.key,
@@ -236,8 +238,12 @@ export async function teamRoutes(fastify: FastifyInstance) {
     if (!team) return notFound(reply, 'Team');
     await db.transaction(async (tx) => {
       // Goal progress is kept by team ID without a foreign key, so it is removed here.
+      // Only unpaid contributions for this team are removed; paid rows are preserved so a player who
+      // already received this goal's payout on this team cannot be paid again after switching teams.
       await tx.delete(sharedGoalProgress).where(and(eq(sharedGoalProgress.projectId, projectId), eq(sharedGoalProgress.scopeKey, team.id)));
-      await tx.delete(sharedGoalContributions).where(and(eq(sharedGoalContributions.projectId, projectId), eq(sharedGoalContributions.scopeKey, team.id)));
+      await tx
+        .delete(sharedGoalContributions)
+        .where(and(eq(sharedGoalContributions.projectId, projectId), eq(sharedGoalContributions.scopeKey, team.id), isNull(sharedGoalContributions.paidAt)));
       await tx.delete(teams).where(eq(teams.id, team.id));
     });
     return reply.status(204).send();

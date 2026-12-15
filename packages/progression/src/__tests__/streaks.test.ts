@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   applyActivity,
   EMPTY_STREAK,
   isValidTimeZone,
+  localDayIndex,
   periodIndex,
   streakStatus,
   type StreakSettings,
@@ -177,5 +178,89 @@ describe('status', () => {
 
   it('is empty for a user with no activity', () => {
     expect(streakStatus(EMPTY_STREAK, at('2026-03-01T00:00:00Z'), settings).alive).toBe(false);
+  });
+});
+
+describe('timezone formatter cache', () => {
+  it('reuses a single formatter across isValidTimeZone and repeated localDayIndex/periodIndex calls', () => {
+    const OriginalDateTimeFormat = Intl.DateTimeFormat;
+    const spy = vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(function (
+      this: unknown,
+      locales?: Intl.LocalesArgument,
+      options?: Intl.DateTimeFormatOptions
+    ) {
+      return new OriginalDateTimeFormat(locales, options);
+    } as unknown as typeof Intl.DateTimeFormat);
+
+    try {
+      const zone = 'Pacific/Auckland';
+      expect(isValidTimeZone(zone)).toBe(true);
+      const day1 = localDayIndex(at('2026-03-01T10:00:00Z'), zone);
+      const day2 = localDayIndex(at('2026-03-02T10:00:00Z'), zone);
+      const p1 = periodIndex(at('2026-03-03T10:00:00Z'), zone, 'daily');
+
+      expect(day2).toBe(day1 + 1);
+      expect(p1).toBe(day1 + 2);
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('caches invalid timezones as null and falls back to UTC without reconstructing formatters', () => {
+    const OriginalDateTimeFormat = Intl.DateTimeFormat;
+    const spy = vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(function (
+      this: unknown,
+      locales?: Intl.LocalesArgument,
+      options?: Intl.DateTimeFormatOptions
+    ) {
+      return new OriginalDateTimeFormat(locales, options);
+    } as unknown as typeof Intl.DateTimeFormat);
+
+    try {
+      // Warm UTC once so fallback lookup is also cached.
+      const utcDay = localDayIndex(at('2026-03-01T10:00:00Z'), 'UTC');
+      spy.mockClear();
+
+      const invalidZone = 'Mars/Jezero_Crater';
+      expect(isValidTimeZone(invalidZone)).toBe(false);
+      expect(isValidTimeZone(invalidZone)).toBe(false);
+      expect(localDayIndex(at('2026-03-01T10:00:00Z'), invalidZone)).toBe(utcDay);
+      expect(periodIndex(at('2026-03-01T10:00:00Z'), invalidZone, 'daily')).toBe(utcDay);
+
+      // Only the first check constructs Intl.DateTimeFormat and caches `null`.
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('bounds the cache to 256 entries and evicts oldest entries cleanly', () => {
+    const OriginalDateTimeFormat = Intl.DateTimeFormat;
+    const spy = vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(function (
+      this: unknown,
+      locales?: Intl.LocalesArgument,
+      options?: Intl.DateTimeFormatOptions
+    ) {
+      return new OriginalDateTimeFormat(locales, options);
+    } as unknown as typeof Intl.DateTimeFormat);
+
+    try {
+      const zones = Array.from({ length: 260 }, (_, idx) => `Invalid/Zone_${idx}`);
+      for (const zone of zones) {
+        expect(isValidTimeZone(zone)).toBe(false);
+      }
+      expect(spy).toHaveBeenCalledTimes(260);
+      spy.mockClear();
+
+      // The most recent 256 entries remain cached; the earliest evicted entry is reconstructed.
+      expect(isValidTimeZone(zones[259]!)).toBe(false);
+      expect(spy).toHaveBeenCalledTimes(0);
+
+      expect(isValidTimeZone(zones[0]!)).toBe(false);
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

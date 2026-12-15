@@ -89,12 +89,23 @@ export async function processSharedGoalsForEvent(eventData: EventData, now: Date
           .returning();
         if (!moved) return;
 
+        // Each player has at most one contribution/payout row per (goalId, userId) so a goal pays out
+        // at most once per player even across team switches.
+        // - While unpaid (paidAt IS NULL): same-team events add to `amount`; switching teams moves
+        //   `scopeKey` to the newly active team and resets `amount` to that team's contribution.
+        // - Once paid (paidAt IS NOT NULL): the paid record is immutable (`setWhere: paidAt IS NULL`)
+        //   so contributing on another team still advances that team's progress without re-opening payout.
         await tx
           .insert(sharedGoalContributions)
           .values({ id: `sgc_${randomUUID()}`, projectId, goalId: goal.id, scopeKey, userId, amount })
           .onConflictDoUpdate({
             target: [sharedGoalContributions.goalId, sharedGoalContributions.userId],
-            set: { amount: sql`${sharedGoalContributions.amount} + ${amount}`, updatedAt: now },
+            set: {
+              scopeKey,
+              amount: sql`CASE WHEN ${sharedGoalContributions.scopeKey} = ${scopeKey} THEN ${sharedGoalContributions.amount} + ${amount} ELSE ${amount} END`,
+              updatedAt: now,
+            },
+            setWhere: isNull(sharedGoalContributions.paidAt),
           });
         counted++;
 
@@ -143,8 +154,10 @@ export async function payGoalPrizes(limit = 200): Promise<number> {
         tried.push(contribution.id);
 
         const prizes = (goal.rewards ?? []) as Prize[];
-        const source = `goal:${goal.id}:${contribution.scopeKey}:${contribution.userId}`;
-        await grantPrizes(tx, { projectId: goal.projectId, userId: contribution.userId, prizes, reason: `Goal reached: ${goal.name}`, source, metadata: { goalId: goal.id } });
+        // Key payout idempotency by (goalId, userId) rather than team so a player can never receive
+        // duplicate rewards for the same goal even if they switch teams or a prior team is deleted.
+        const source = `goal:${goal.id}:${contribution.userId}`;
+        await grantPrizes(tx, { projectId: goal.projectId, userId: contribution.userId, prizes, reason: `Goal reached: ${goal.name}`, source, metadata: { goalId: goal.id, scopeKey: contribution.scopeKey } });
         if (prizes.length > 0) {
           await createNotificationIntent(tx, {
             projectId: goal.projectId,
