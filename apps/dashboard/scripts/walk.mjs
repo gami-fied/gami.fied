@@ -33,6 +33,7 @@ const CHROME_PATHS = [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   '/usr/bin/google-chrome',
   '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
 ].filter(Boolean);
 
 const PROJECT_PAGES = [
@@ -472,7 +473,8 @@ async function checkFirstRun(browser) {
       onboarded &&
       (await step('the quick start', async () => {
         await page.getByText('Reward finished lessons.').click();
-        const sample = await page.locator('main pre').first().innerText({ timeout: 20_000 });
+        await page.getByRole('tab', { name: 'cURL' }).click();
+        const sample = await page.locator('main pre').filter({ hasText: 'x-api-key:' }).first().innerText({ timeout: 20_000 });
         const key = sample.match(/x-api-key: ([^"\s]+)/)?.[1];
         const body = sample.match(/-d '(.+)'/s)?.[1];
         if (!key || !body) throw new Error('its sample request has no API key or body');

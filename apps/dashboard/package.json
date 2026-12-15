@@ -11,7 +11,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "lint": "eslint .",
-    "walk": "node scripts/walk.mjs"
+    "walk": "node scripts/walk.mjs",
+    "e2e": "node scripts/e2e-crud.mjs"
   },
   "dependencies": {
     "@gami.fied/react": "workspace:*",
@@ -36,10 +37,13 @@
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "axe-core": "^4.14.1",
+    "happy-dom": "^21.0.4",
     "playwright-core": "^1.65.1",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
