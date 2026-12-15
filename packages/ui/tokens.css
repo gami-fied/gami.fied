@@ -72,4 +72,67 @@
   --color-card: #18181b;
   --color-border: #27272a;
   --color-primary: #f97316;
+
+  /*
+   * Shared warm-paper light palette, consumed by html.light (dashboard) and
+   * html[data-theme='light'] (website) without leaking into Starlight docs.
+   */
+  --light-brand-50: oklch(98% 0.016 73.684);
+  --light-brand-100: oklch(95.4% 0.038 75.164);
+  --light-brand-200: oklch(90.1% 0.076 70.697);
+  --light-brand-300: oklch(83.7% 0.128 66.29);
+  --light-brand-700: oklch(55.3% 0.195 38.402);
+  --light-brand-800: oklch(47% 0.157 37.304);
+  --light-brand-900: oklch(40.8% 0.123 38.172);
+  --light-brand-950: oklch(26.6% 0.079 36.259);
+  --light-success-50: oklch(97.9% 0.021 166.113);
+  --light-success-100: oklch(95% 0.052 163.051);
+  --light-success-200: oklch(90.5% 0.093 164.15);
+  --light-success-300: oklch(84.5% 0.143 164.978);
+  --light-success-700: oklch(50.8% 0.118 165.612);
+  --light-success-800: oklch(43.2% 0.095 166.913);
+  --light-success-900: oklch(37.8% 0.077 168.94);
+  --light-success-950: oklch(26.2% 0.051 172.552);
+  --light-danger-50: oklch(96.9% 0.015 12.422);
+  --light-danger-100: oklch(94.1% 0.03 12.58);
+  --light-danger-200: oklch(89.2% 0.058 10.001);
+  --light-danger-300: oklch(81% 0.117 11.638);
+  --light-danger-700: oklch(51.4% 0.222 16.935);
+  --light-danger-800: oklch(45.5% 0.188 13.697);
+  --light-danger-900: oklch(41% 0.159 10.272);
+  --light-danger-950: oklch(27.1% 0.105 12.094);
+  --light-warning-50: oklch(98.7% 0.022 95.277);
+  --light-warning-100: oklch(96.2% 0.059 95.617);
+  --light-warning-200: oklch(92.4% 0.12 95.746);
+  --light-warning-300: oklch(87.9% 0.169 91.605);
+  --light-warning-700: oklch(55.5% 0.163 48.998);
+  --light-warning-800: oklch(47.3% 0.137 46.201);
+  --light-warning-900: oklch(41.4% 0.112 45.904);
+  --light-warning-950: oklch(27.9% 0.077 45.635);
+  --light-info-50: oklch(98.4% 0.019 200.873);
+  --light-info-100: oklch(95.6% 0.045 203.388);
+  --light-info-200: oklch(91.7% 0.08 205.041);
+  --light-info-300: oklch(86.5% 0.127 207.078);
+  --light-info-700: oklch(52% 0.105 223.128);
+  --light-info-800: oklch(45% 0.085 224.283);
+  --light-info-900: oklch(39.8% 0.07 227.392);
+  --light-info-950: oklch(30.2% 0.056 229.695);
+
+  /* "Warm paper": a warm off-white page with lighter cards on it and >= 4.5:1 muted text. */
+  --light-bg: #f6f4ef;
+  --light-card: #fdfcfa;
+  --light-border: #e6e2da;
+  --light-white: #09090b;
+  --light-zinc-50: #09090b;
+  --light-zinc-100: #18181b;
+  --light-zinc-200: #27272a;
+  --light-zinc-300: #3f3f46;
+  --light-zinc-400: #52525b;
+  /* Darker than zinc's #71717a, which is under 4.5:1 on the warm background. */
+  --light-zinc-500: #67676f;
+  --light-zinc-600: #a1a1aa;
+  --light-zinc-700: #d5d0c6;
+  --light-zinc-800: #e6e2da;
+  --light-zinc-900: #fdfcfa;
+  --light-zinc-950: #f6f4ef;
 }

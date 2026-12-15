@@ -59,6 +59,13 @@ const PROJECT_STORAGE_KEY = 'gami.selectedProjectId';
 
 const DashboardContext = createContext<DashboardContextType | undefined>(undefined);
 
+/** Preserve reference identity only when all fields match, avoiding modal resets while keeping saved updates live. */
+function keepUnchangedSelection<T extends { id: string }>(prev: T | null, target: T | null): T | null {
+  return prev && target && prev.id === target.id && JSON.stringify(prev) === JSON.stringify(target)
+    ? prev
+    : target;
+}
+
 export function DashboardProvider({ children }: { children: ReactNode }) {
   const { data: session, isPending, error: sessionError } = authClient.useSession();
   const router = useRouter();
@@ -126,8 +133,8 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       selectedProjectIdRef.current ?? linkedId ?? localStorage.getItem(PROJECT_STORAGE_KEY);
     const targetProject = data.find((p) => p.id === currentId) ?? data[0] ?? null;
 
-    // Preserve reference if ID hasn't changed to prevent modal resets on tab switch
-    setSelectedProject((prev) => (prev?.id === targetProject?.id ? prev : targetProject));
+    // Preserve reference only when unchanged so modal resets are avoided while saved updates apply immediately
+    setSelectedProject((prev) => keepUnchangedSelection(prev, targetProject));
   };
 
   /** Loads organizations and the active one's projects in a single request. */
@@ -146,7 +153,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       const targetOrg = data.organizations.find((o) => o.id === data.organizationId) ?? null;
       setOrganizations(data.organizations);
       setIsPlatformAdmin(data.isPlatformAdmin);
-      setSelectedOrg((prev) => (prev?.id === targetOrg?.id ? prev : targetOrg));
+      setSelectedOrg((prev) => keepUnchangedSelection(prev, targetOrg));
       applyProjects(data.projects);
       return data.organizations;
     } catch {

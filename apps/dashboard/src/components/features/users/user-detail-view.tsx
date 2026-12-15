@@ -1,9 +1,9 @@
 'use client';
 
-import { apiFetch } from '@/lib/api-client';
 import { formatDateTime } from '@/lib/format';
 import { formatRelativeTime, formatTimeUntil } from '@/hooks/use-relative-time';
 import { usePermissions } from '@/hooks/use-permissions';
+import { useUserDetail, type LedgerRow, type UserDetailTab } from '@/hooks/use-user-detail';
 import Link from 'next/link';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useDashboard } from '../context/dashboard-context';
@@ -34,9 +34,7 @@ import { LiveBadge } from '@/components/ui/live-badge';
 import { useLiveUpdates } from '@/hooks/use-live-updates';
 import { UserPreview } from './user-preview';
 
-type Tab = 'overview' | 'ledger' | 'wallet' | 'community' | 'streaks' | 'achievements' | 'challenges' | 'preview';
-
-const TABS: { id: Tab; label: string }[] = [
+const TABS: { id: UserDetailTab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'ledger', label: 'XP ledger' },
   { id: 'wallet', label: 'Wallet' },
@@ -48,117 +46,6 @@ const TABS: { id: Tab; label: string }[] = [
 ];
 
 const LEDGER_PAGE_SIZE = 25;
-
-interface UserRecord {
-  id: string;
-  externalId: string;
-  name: string | null;
-  email: string | null;
-  active: boolean;
-  rankingHidden?: boolean;
-  createdAt: string;
-}
-
-interface LedgerRow {
-  id: string;
-  amount: number;
-  reason: string;
-  ruleId: string | null;
-  ruleExecutionId: string | null;
-  eventId: string | null;
-  metadata?: Record<string, unknown> | null;
-  createdAt: string;
-}
-
-interface UserStreak {
-  streakId: string;
-  key: string;
-  name: string;
-  cadence: 'daily' | 'weekly';
-  current: number;
-  longest: number;
-  freezes: number;
-  atRisk: boolean;
-  timeZone: string;
-  lastActivityAt: string | null;
-}
-
-interface StreakChange {
-  id: string;
-  streakKey: string;
-  change: 'started' | 'extended' | 'frozen' | 'reset';
-  current: number;
-  freezesUsed: number;
-  brokenStreak: number;
-  createdAt: string;
-}
-
-interface ChallengeProgress {
-  challengeId: string;
-  name: string;
-  description: string | null;
-  enabled: boolean;
-  type?: 'counter' | 'steps';
-  recurrence?: 'daily' | 'weekly' | null;
-  periodEndsAt?: string | null;
-  completions?: number;
-  steps?: Array<{ name: string; done: boolean }> | null;
-  target: number;
-  progress: number;
-  completed: boolean;
-  percent: number;
-}
-
-interface AchievementProgress {
-  achievementId: string;
-  key: string;
-  name: string;
-  hidden: boolean;
-  earned: boolean;
-  measures: string;
-  tier: number;
-  tierCount: number;
-  tierName: string | null;
-  value: number;
-  nextTarget: number | null;
-  fraction: number;
-  complete: boolean;
-}
-
-interface AwardedAchievement {
-  id: string;
-  achievementName: string;
-  achievementKey: string;
-  achievementDescription: string | null;
-  awardedAt: string;
-}
-
-/** Loads one JSON endpoint and keeps the result, so each tab fetches only when it is opened. */
-function useEndpoint<T>(path: string | null, select: (body: never) => T, initial: T) {
-  const [data, setData] = useState<T>(initial);
-  const [loading, setLoading] = useState(Boolean(path));
-  const [failed, setFailed] = useState(false);
-  const [reloads, setReloads] = useState(0);
-
-  useEffect(() => {
-    if (!path) return;
-    let cancelled = false;
-    setLoading(true);
-    setFailed(false);
-    apiFetch(path)
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
-      .then((body) => !cancelled && setData(select(body as never)))
-      .catch(() => !cancelled && setFailed(true))
-      .finally(() => !cancelled && setLoading(false));
-    return () => {
-      cancelled = true;
-    };
-    // `select` is a stable inline mapper, and the path carries everything that changes the request.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, reloads]);
-
-  return { data, loading, failed, reload: () => setReloads((n) => n + 1) };
-}
 
 function Stat({ icon, label, value, hint }: { icon: React.ReactNode; label: string; value: React.ReactNode; hint?: string }) {
   return (
@@ -178,22 +65,20 @@ export function UserDetailView({ userId }: { userId: string }) {
   const { isAdminOrOwner } = usePermissions();
   const toast = useToast();
   const projectId = selectedProject?.id ?? null;
-  const base = projectId ? `/api/projects/${projectId}/users/${encodeURIComponent(userId)}` : null;
 
-  const [tab, setTab] = useState<Tab>('overview');
+  const [tab, setTab] = useState<UserDetailTab>('overview');
   const [ledgerPage, setLedgerPage] = useState(1);
   const [grantOpen, setGrantOpen] = useState(false);
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
-  const [granting, setGranting] = useState(false);
 
   // Restore the tab from the address so a link opens the same view.
   useEffect(() => {
-    const linked = new URLSearchParams(window.location.search).get('tab') as Tab | null;
+    const linked = new URLSearchParams(window.location.search).get('tab') as UserDetailTab | null;
     if (linked && TABS.some((item) => item.id === linked)) setTab(linked);
   }, []);
 
-  const selectTab = (next: Tab) => {
+  const selectTab = (next: UserDetailTab) => {
     setTab(next);
     const url = new URL(window.location.href);
     if (next === 'overview') url.searchParams.delete('tab');
@@ -201,45 +86,30 @@ export function UserDetailView({ userId }: { userId: string }) {
     window.history.replaceState(null, '', url);
   };
 
-  const user = useEndpoint<UserRecord | null>(base, (body: UserRecord) => body, null);
-  const balance = useEndpoint<number>(base && `${base}/xp`, (body: { totalXp: number }) => body.totalXp, 0);
-  const rank = useEndpoint<{ rank: number; totalUsers: number; levelName: string | null } | null>(
-    projectId ? `/api/projects/${projectId}/leaderboard/${encodeURIComponent(userId)}?period=all_time` : null,
-    (body: { rank: number; totalUsers: number; entry?: { levelName?: string | null } }) => ({
-      rank: body.rank,
-      totalUsers: body.totalUsers,
-      levelName: body.entry?.levelName ?? null,
-    }),
-    null
-  );
-  const streaks = useEndpoint<UserStreak[]>(base && `${base}/streaks`, (body: { data: UserStreak[] }) => body.data, []);
-  const best = streaks.data.reduce((max, item) => Math.max(max, item.current), 0);
+  const {
+    base,
+    user,
+    balance,
+    rank,
+    streaks,
+    ledger,
+    history,
+    challenges,
+    progress,
+    achievements,
+    adjustXp,
+    granting,
+    setRankingHidden,
+    refreshLive,
+  } = useUserDetail({
+    projectId,
+    userId,
+    tab,
+    ledgerPage,
+    ledgerPageSize: LEDGER_PAGE_SIZE,
+  });
 
-  const ledger = useEndpoint<{ rows: LedgerRow[]; total: number }>(
-    base && (tab === 'ledger' || tab === 'overview') ? `${base}/xp/ledger?page=${ledgerPage}&limit=${LEDGER_PAGE_SIZE}` : null,
-    (body: { data: LedgerRow[]; total: number }) => ({ rows: body.data ?? [], total: body.total ?? 0 }),
-    { rows: [], total: 0 }
-  );
-  const history = useEndpoint<StreakChange[]>(
-    base && tab === 'streaks' ? `${base}/streaks/history?limit=30` : null,
-    (body: { data: StreakChange[] }) => body.data,
-    []
-  );
-  const challenges = useEndpoint<ChallengeProgress[]>(
-    base && tab === 'challenges' ? `${base}/challenges` : null,
-    (body: { challenges: ChallengeProgress[] }) => body.challenges.filter((item) => item.enabled),
-    []
-  );
-  const progress = useEndpoint<AchievementProgress[]>(
-    base && tab === 'achievements' ? `${base}/achievements/progress` : null,
-    (body: { data: AchievementProgress[] }) => body.data,
-    []
-  );
-  const achievements = useEndpoint<AwardedAchievement[]>(
-    base && tab === 'achievements' ? `${base}/achievements` : null,
-    (body: { data: AwardedAchievement[] }) => body.data,
-    []
-  );
+  const best = streaks.data.reduce((max, item) => Math.max(max, item.current), 0);
 
   const grant = useCallback(async () => {
     if (!base) return;
@@ -248,42 +118,28 @@ export function UserDetailView({ userId }: { userId: string }) {
       toast.error('Enter a whole number other than 0. Use a negative number to remove XP.');
       return;
     }
-    setGranting(true);
     try {
-      const res = await apiFetch(`${base}/xp/adjust`, {
-        method: 'POST',
-        body: JSON.stringify({ amount: parsed, reason: reason.trim() || 'Manual adjustment', idempotencyKey: `adj_${crypto.randomUUID()}` }),
-      });
-      if (!res.ok) throw new Error((await res.json().catch(() => null))?.message ?? 'The adjustment failed.');
+      await adjustXp({ amount: parsed, reason });
       toast.success(parsed > 0 ? `Gave ${parsed} XP.` : `Removed ${Math.abs(parsed)} XP.`);
       setGrantOpen(false);
       setAmount('');
       setReason('');
-      balance.reload();
-      ledger.reload();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'The adjustment failed.');
-    } finally {
-      setGranting(false);
     }
-  }, [amount, base, balance, ledger, reason, toast]);
+  }, [adjustXp, amount, base, reason, toast]);
 
   // Refresh this user's numbers whenever the project moves, so the profile stays current.
-  const live = useLiveUpdates(projectId, () => {
-    balance.reload();
-    ledger.reload();
-    streaks.reload();
-  });
+  const live = useLiveUpdates(projectId, refreshLive);
 
   const person = user.data;
 
-  const setRankingHidden = async (hidden: boolean) => {
+  const handleSetRankingHidden = async (hidden: boolean) => {
     if (!base) return;
-    const res = await apiFetch(`${base}/ranking`, { method: 'POST', body: JSON.stringify({ hidden }) });
-    if (res.ok) {
+    try {
+      await setRankingHidden(hidden);
       toast.success(hidden ? 'Hidden from every leaderboard. They can still play and earn.' : 'Back on the leaderboards.');
-      user.reload();
-    } else {
+    } catch {
       toast.error('The change could not be saved.');
     }
   };
@@ -318,7 +174,7 @@ export function UserDetailView({ userId }: { userId: string }) {
               {isAdminOrOwner && (
                 <Switch
                   checked={Boolean(person.rankingHidden)}
-                  onChange={(e) => void setRankingHidden(e.target.checked)}
+                  onChange={(e) => void handleSetRankingHidden(e.target.checked)}
                   label="Hide from rankings"
                 />
               )}
