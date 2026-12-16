@@ -35,11 +35,11 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "esbuild": "^0.28.2",
-    "playwright-core": "^1.65.1",
+    "playwright-core": "^1.66.0",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
   }
