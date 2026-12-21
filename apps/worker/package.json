@@ -29,12 +29,12 @@
     "@gami/rewards": "workspace:*",
     "@gami/rules": "workspace:*",
     "@gami/webhooks": "workspace:*",
-    "bullmq": "^6.7.14",
+    "bullmq": "^6.7.16",
     "drizzle-orm": "^0.45.4"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
   }

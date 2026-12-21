@@ -17,9 +17,9 @@
   "dependencies": {
     "@gami/config": "workspace:*",
     "@gami/database": "workspace:*",
-    "bullmq": "^6.7.14",
+    "bullmq": "^6.7.16",
     "drizzle-orm": "^0.45.4",
-    "ioredis": "^6.1.1"
+    "ioredis": "^6.2.0"
   },
   "devDependencies": {
     "@types/ioredis": "^5.0.0",
