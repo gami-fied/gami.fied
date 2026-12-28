@@ -25,9 +25,10 @@ ENV NODE_ENV=production
 ARG GAMI_VERSION
 ENV GAMI_VERSION=${GAMI_VERSION}
 
-# The app runs with node alone. npm and corepack come with the base image but are never used,
-# and they carry their own dependencies for image scanners to flag, so they are removed.
-RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+# Pull OS security fixes (e.g. Alpine busybox), then drop npm and corepack because the app runs
+# with node alone and their bundled dependencies create unnecessary scanner findings.
+RUN apk upgrade --no-cache && \
+    rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
     /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 
 RUN addgroup --system --gid 1001 nodejs && \
