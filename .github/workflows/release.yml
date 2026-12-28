@@ -115,7 +115,7 @@ jobs:
           retention-days: 14
       - name: Upload Trivy SARIF to Code Scanning
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: trivy-${{ matrix.app }}-${{ matrix.arch }}.sarif
           category: trivy-release-${{ matrix.app }}-${{ matrix.arch }}
@@ -160,7 +160,7 @@ jobs:
         app: [api, worker, dashboard]
     steps:
       - name: Download digests
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: ${{ runner.temp }}/digests
           pattern: digests-${{ matrix.app }}-*
