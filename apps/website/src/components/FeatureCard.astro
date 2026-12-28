@@ -5,185 +5,23 @@ import FeatureIcon from './FeatureIcon.astro';
 
 interface Props {
   feature: FeatureArea;
-  /** Optional editorial index (e.g. "01"). */
-  index?: string;
-  /** Wide Bento card with an embedded product-native mini-preview. */
-  featured?: boolean;
-  class?: string;
 }
 
-const { feature, index, featured = false, class: extra } = Astro.props;
-
-const accents: Record<FeatureArea['slug'], { iconBox: string; accentBorder: string }> = {
-  progression: {
-    iconBox: 'border-brand-800/70 bg-brand-950/50 text-brand-400',
-    accentBorder: 'hover:border-brand-700/70',
-  },
-  economy: {
-    iconBox: 'border-warning-800/70 bg-warning-950/50 text-warning-400',
-    accentBorder: 'hover:border-warning-700/70',
-  },
-  competition: {
-    iconBox: 'border-info-800/70 bg-info-950/50 text-info-400',
-    accentBorder: 'hover:border-info-700/70',
-  },
-  community: {
-    iconBox: 'border-success-800/70 bg-success-950/50 text-success-400',
-    accentBorder: 'hover:border-success-700/70',
-  },
-  integrations: {
-    iconBox: 'border-info-800/70 bg-info-950/50 text-info-400',
-    accentBorder: 'hover:border-info-700/70',
-  },
-  administration: {
-    iconBox: 'border-zinc-700 bg-zinc-900 text-zinc-300',
-    accentBorder: 'hover:border-zinc-600',
-  },
-};
-
-const tags: Record<FeatureArea['slug'], string[]> = {
-  progression: ['rules', 'streaks', 'badges'],
-  economy: ['wallets', 'expiry', 'store'],
-  competition: ['boards', 'leagues', 'segments'],
-  community: ['friends', 'kudos', 'invites'],
-  integrations: ['sdk', 'react', 'webhooks'],
-  administration: ['staging', 'rbac', 'metrics'],
-};
-
-const accent = accents[feature.slug];
-const featureTags = tags[feature.slug];
-
-const miniWeek = [
-  { d: 'M', state: 'done' },
-  { d: 'T', state: 'done' },
-  { d: 'W', state: 'frozen' },
-  { d: 'T', state: 'done' },
-  { d: 'F', state: 'done' },
-  { d: 'S', state: 'today' },
-  { d: 'S', state: 'empty' },
-] as const;
-
-const miniBoard = [
-  { rank: '#1', name: 'Aiko', xp: '4,820 XP', tone: 'champion' },
-  { rank: '#2', name: 'Maya', xp: '4,410 XP', tone: 'normal' },
-  { rank: '#3', name: 'You', xp: '3,975 XP', tone: 'me' },
-] as const;
+const { feature } = Astro.props;
 ---
 
 <a
   href={`/features/${feature.slug}/`}
   data-tilt
-  class:list={[
-    'group relative flex flex-col border border-zinc-800 bg-zinc-900/30 p-6 transition duration-150 hover:bg-zinc-900/70',
-    accent.accentBorder,
-    featured && 'lg:grid lg:grid-cols-[1fr_1.05fr] lg:items-center lg:gap-6',
-    extra,
-  ]}
+  class="group flex flex-col border border-zinc-800 bg-zinc-900/30 p-6 transition duration-150 hover:border-zinc-700 hover:bg-zinc-900/70"
 >
-  <div class="flex h-full flex-col">
-    <div class="flex items-start justify-between gap-4">
-      <div class="flex items-center gap-3">
-        <span
-          class:list={['flex h-10 w-10 items-center justify-center border', accent.iconBox]}
-          transition:name={`feature-icon-${feature.slug}`}
-          data-tilt-icon
-        >
-          <FeatureIcon slug={feature.slug} />
-        </span>
-        {index && <span class="font-mono text-xs text-zinc-500">[{index}]</span>}
-      </div>
-      <div class="flex flex-wrap justify-end gap-1.5" aria-hidden="true">
-        {
-          featureTags.map((tag) => (
-            <span class="border border-zinc-800 bg-zinc-950/80 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
-              {tag}
-            </span>
-          ))
-        }
-      </div>
-    </div>
-
-    <h3 class="mt-5 text-base font-semibold text-zinc-100" transition:name={`feature-title-${feature.slug}`}>{feature.name}</h3>
-    <p class="mt-2 flex-1 text-sm leading-relaxed text-zinc-400">{feature.tagline}</p>
-    <span class="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-brand-300">
-      Explore {feature.name.toLowerCase()}
-      <ArrowRight size={14} class="transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
-    </span>
-  </div>
-
-  {
-    featured && feature.slug === 'progression' && (
-      <div class="mt-6 border border-zinc-800 bg-zinc-950/80 p-4 lg:mt-0" aria-hidden="true">
-        <div class="flex items-center justify-between text-[11px]">
-          <span class="font-mono text-zinc-400">Daily streak</span>
-          <span class="border border-success-800/70 bg-success-950/50 px-1.5 py-0.5 font-mono text-[10px] text-success-300">12 days</span>
-        </div>
-        <div class="mt-2.5 grid grid-cols-7 gap-1.5">
-          {
-            miniWeek.map((cell) => (
-              <div class="text-center">
-                <div
-                  class:list={[
-                    'aspect-square border',
-                    cell.state === 'done' && 'border-brand-500/70 bg-brand-500/80',
-                    cell.state === 'frozen' && 'border-info-500/70 bg-info-500/40',
-                    cell.state === 'today' && 'border-brand-400 bg-brand-500/20',
-                    cell.state === 'empty' && 'border-zinc-800 bg-zinc-900',
-                  ]}
-                />
-                <span class="mt-1 block font-mono text-[9px] text-zinc-500">{cell.d}</span>
-              </div>
-            ))
-          }
-        </div>
-        <div class="mt-4">
-          <div class="flex items-center justify-between text-[11px]">
-            <span class="font-medium text-zinc-200">Level 7 · Explorer</span>
-            <span class="font-mono text-zinc-400">1,440 / 2,000 XP</span>
-          </div>
-          <div class="mt-1.5 h-1.5 bg-zinc-800">
-            <div class="h-full w-[72%] bg-brand-500" />
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  {
-    featured && feature.slug === 'competition' && (
-      <div class="mt-6 border border-zinc-800 bg-zinc-950/80 p-4 lg:mt-0" aria-hidden="true">
-        <div class="mb-2.5 flex items-center justify-between text-[11px]">
-          <span class="font-mono text-zinc-400">Silver league · Group 4</span>
-          <span class="font-mono text-[10px] text-zinc-500">WEEKLY</span>
-        </div>
-        <div class="space-y-1.5">
-          {
-            miniBoard.map((row) => (
-              <div
-                class:list={[
-                  'flex items-center justify-between border px-3 py-2 text-xs',
-                  row.tone === 'champion' && 'border-warning-700/60 bg-warning-950/20',
-                  row.tone === 'me' && 'border-brand-600/60 bg-brand-950/20',
-                  row.tone === 'normal' && 'border-zinc-800/80 bg-zinc-900/40',
-                ]}
-              >
-                <span class="flex items-center gap-2.5">
-                  <span
-                    class:list={[
-                      'font-mono text-[11px] font-semibold',
-                      row.tone === 'champion' ? 'text-warning-300' : row.tone === 'me' ? 'text-brand-300' : 'text-zinc-500',
-                    ]}
-                  >
-                    {row.rank}
-                  </span>
-                  <span class="font-medium text-zinc-200">{row.name}</span>
-                </span>
-                <span class="font-mono text-[11px] text-brand-300 tabular-nums">{row.xp}</span>
-              </div>
-            ))
-          }
-        </div>
-      </div>
-    )
-  }
+  <span class="flex h-10 w-10 items-center justify-center border border-zinc-800 bg-zinc-950 text-brand-400" transition:name={`feature-icon-${feature.slug}`} data-tilt-icon>
+    <FeatureIcon slug={feature.slug} />
+  </span>
+  <h3 class="mt-5 text-base font-semibold text-zinc-100" transition:name={`feature-title-${feature.slug}`}>{feature.name}</h3>
+  <p class="mt-2 flex-1 text-sm leading-relaxed text-zinc-400">{feature.tagline}</p>
+  <span class="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-brand-300">
+    Explore {feature.name.toLowerCase()}
+    <ArrowRight size={14} class="transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
+  </span>
 </a>

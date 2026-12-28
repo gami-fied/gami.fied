@@ -1,5 +1,4 @@
 ---
-import { ArrowRight } from '@lucide/astro';
 import FeatureCard from '../../components/FeatureCard.astro';
 import Section from '../../components/Section.astro';
 import SiteLayout from '../../layouts/SiteLayout.astro';
@@ -12,22 +11,10 @@ import { FEATURES } from '../../lib/features';
     eyebrow="Features"
     title="Everything in one open-source engine"
     intro="Every feature here is in the free Community edition. Pick an area to see what it does."
-    class="pt-20 sm:pt-24"
+    class="pt-24"
   >
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-reveal-group>
-      {FEATURES.map((feature, index) => <FeatureCard feature={feature} index={String(index + 1).padStart(2, '0')} />)}
-    </div>
-
-    <div class="mt-8 flex flex-wrap items-center justify-between gap-4 border border-zinc-800 bg-zinc-900/30 px-5 py-4 text-sm">
-      <p class="text-zinc-400">Test rules in your browser or preview the drop-in UI kit.</p>
-      <div class="flex flex-wrap items-center gap-5">
-        <a href="/playground/" class="inline-flex items-center gap-1.5 font-semibold text-brand-300 hover:underline">
-          Open the playground <ArrowRight size={14} aria-hidden="true" />
-        </a>
-        <a href="/components/" class="inline-flex items-center gap-1.5 font-semibold text-zinc-200 hover:text-zinc-50 hover:underline">
-          React components <ArrowRight size={14} aria-hidden="true" />
-        </a>
-      </div>
+      {FEATURES.map((feature) => <FeatureCard feature={feature} />)}
     </div>
   </Section>
 </SiteLayout>

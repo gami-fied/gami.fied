@@ -23,21 +23,12 @@ interface Props {
 
 const { feature, next } = Astro.props;
 const screenshot = screenshotFor(feature.slug);
-
-const iconTones: Record<FeatureArea['slug'], string> = {
-  progression: 'border-brand-800/70 bg-brand-950/50 text-brand-400',
-  economy: 'border-warning-800/70 bg-warning-950/50 text-warning-400',
-  competition: 'border-info-800/70 bg-info-950/50 text-info-400',
-  community: 'border-success-800/70 bg-success-950/50 text-success-400',
-  integrations: 'border-info-800/70 bg-info-950/50 text-info-400',
-  administration: 'border-zinc-700 bg-zinc-900 text-zinc-300',
-};
 ---
 
 <SiteLayout title={feature.name} description={`${feature.tagline} ${feature.summary}`} og={`features/${feature.slug}`} breadcrumbs={[{ name: 'Home', href: '/' }, { name: 'Features', href: '/features/' }, { name: feature.name, href: `/features/${feature.slug}/` }]}>
-  <section class="mx-auto max-w-7xl px-6 pb-16 pt-16 sm:pt-20">
+  <section class="mx-auto max-w-6xl px-6 pb-16 pt-16 sm:pt-20">
     <nav aria-label="Breadcrumb">
-      <ol class="flex flex-wrap items-center gap-2 font-mono text-xs text-zinc-500">
+      <ol class="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
         <li><a href="/" class="transition-colors hover:text-zinc-200">Home</a></li>
         <li aria-hidden="true">/</li>
         <li><a href="/features/" class="transition-colors hover:text-zinc-200">Features</a></li>
@@ -47,7 +38,7 @@ const iconTones: Record<FeatureArea['slug'], string> = {
     </nav>
     <div class="mt-8 grid items-center gap-12 lg:grid-cols-[1.1fr_1fr]">
       <div>
-        <span class:list={['flex h-12 w-12 items-center justify-center border', iconTones[feature.slug]]} transition:name={`feature-icon-${feature.slug}`}>
+        <span class="flex h-12 w-12 items-center justify-center border border-zinc-800 bg-zinc-950 text-brand-400" transition:name={`feature-icon-${feature.slug}`}>
           <FeatureIcon slug={feature.slug} size={24} />
         </span>
         <h1 class="mt-6 text-4xl font-bold tracking-tight text-zinc-50 sm:text-5xl" transition:name={`feature-title-${feature.slug}`}>{feature.name}</h1>
@@ -68,79 +59,74 @@ const iconTones: Record<FeatureArea['slug'], string> = {
 
   {
     screenshot && (
-      <section class="border-t border-zinc-800/80 bg-zinc-900/20 py-16" aria-labelledby="in-the-dashboard">
-        <div class="mx-auto max-w-7xl px-6">
-          <h2 id="in-the-dashboard" class="font-mono text-xs uppercase tracking-[0.16em] text-brand-400">
-            In the dashboard
-          </h2>
-          <figure class="mt-4" data-reveal>
-            <div class="overflow-hidden border border-zinc-800 bg-zinc-950 shadow-[0_24px_80px_-24px_rgba(0,0,0,0.8)]">
-              <div class="flex items-center justify-between border-b border-zinc-800 bg-zinc-900/60 px-4 py-2.5 font-mono text-[11px]" aria-hidden="true">
-                <span class="text-zinc-300">DASHBOARD / {screenshot.page.toUpperCase()}</span>
-                <span class="text-zinc-400">DEMO WORKSPACE</span>
-              </div>
-              <Image
-                src={screenshot.image}
-                alt={`The ${screenshot.page} page of the Gami.Fied dashboard, with demo data.`}
-                widths={[720, 1080, 1440]}
-                sizes="(min-width: 1152px) 1104px, 100vw"
-                class="block h-auto w-full"
-                loading="lazy"
-              />
+      <section class="mx-auto max-w-6xl px-6 pb-16" aria-labelledby="in-the-dashboard">
+        <h2 id="in-the-dashboard" class="font-mono text-xs uppercase tracking-wider text-brand-400">
+          In the dashboard
+        </h2>
+        <figure class="mt-4" data-reveal>
+          <div class="overflow-hidden border border-zinc-800 bg-zinc-950 shadow-[0_24px_80px_-24px_rgba(0,0,0,0.8)]">
+            <div class="flex items-center gap-1.5 border-b border-zinc-800 px-3 py-2" aria-hidden="true">
+              <span class="h-2 w-2 bg-zinc-700" />
+              <span class="h-2 w-2 bg-zinc-700" />
+              <span class="h-2 w-2 bg-zinc-700" />
             </div>
-            <figcaption class="mt-3 text-xs text-zinc-500">
-              The {screenshot.page} page, with demo data.
-            </figcaption>
-          </figure>
-        </div>
+            <Image
+              src={screenshot.image}
+              alt={`The ${screenshot.page} page of the Gami.Fied dashboard, with demo data.`}
+              widths={[720, 1080, 1440]}
+              sizes="(min-width: 1152px) 1104px, 100vw"
+              class="block h-auto w-full"
+              loading="lazy"
+            />
+          </div>
+          <figcaption class="mt-3 text-xs text-zinc-500">
+            The {screenshot.page} page, with demo data.
+          </figcaption>
+        </figure>
       </section>
     )
   }
 
-  <section class="border-t border-zinc-800/80 py-20" aria-labelledby="capabilities">
-    <div class="mx-auto max-w-7xl px-6">
-      <h2 id="capabilities" class="sr-only">What it does</h2>
-      <ul class="grid gap-px border border-zinc-800 bg-zinc-800 sm:grid-cols-2 lg:grid-cols-3" data-reveal-group>
-        {
-          feature.capabilities.map((capability) => (
-            <li class="bg-zinc-950 p-6">
-              <h3 class="font-semibold text-zinc-100">{capability.title}</h3>
-              <p class="mt-2 text-sm leading-relaxed text-zinc-400">
-                <RichText text={capability.text} />
-              </p>
-            </li>
-          ))
-        }
-      </ul>
-    </div>
+  <section class="mx-auto max-w-6xl px-6 pb-20" aria-labelledby="capabilities">
+    <h2 id="capabilities" class="sr-only">What it does</h2>
+    <ul class="grid gap-px border border-zinc-800 bg-zinc-800 sm:grid-cols-2 lg:grid-cols-3" data-reveal-group>
+      {
+        feature.capabilities.map((capability) => (
+          <li class="bg-zinc-950 p-6">
+            <h3 class="font-semibold text-zinc-100">{capability.title}</h3>
+            <p class="mt-2 text-sm leading-relaxed text-zinc-400">
+              <RichText text={capability.text} />
+            </p>
+          </li>
+        ))
+      }
+    </ul>
   </section>
 
-  <section class="border-t border-zinc-800/80 bg-zinc-900/20 py-20 pb-24">
-    <div class="mx-auto max-w-7xl px-6">
-      <div class="grid gap-6 border border-zinc-800 bg-zinc-950/70 p-6 md:grid-cols-2 md:p-8">
-        <div>
-          <h2 class="font-mono text-xs font-semibold uppercase tracking-wider text-zinc-400">Guides</h2>
-          <ul class="mt-4 space-y-2">
-            {
-              feature.guides.map((guide) => (
-                <li>
-                  <a href={guide.href} target="_blank" rel="noopener" class="inline-flex items-center gap-2 text-sm text-brand-300 hover:underline">
-                    <BookOpen size={14} aria-hidden="true" /> {guide.label}
-                  </a>
-                </li>
-              ))
-            }
-          </ul>
-        </div>
-        <a href={`/features/${next.slug}/`} class="group flex flex-col justify-center border border-zinc-800 bg-zinc-900/40 p-5 transition-colors hover:border-zinc-700">
-          <span class="font-mono text-xs text-zinc-500">Next</span>
-          <span class="mt-1 inline-flex items-center gap-2 text-lg font-semibold text-zinc-100">
-            {next.name}
-            <ArrowRight size={16} class="transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-          </span>
-          <span class="mt-1 text-sm text-zinc-400">{next.tagline}</span>
-        </a>
+  <section class="mx-auto max-w-6xl px-6 pb-24">
+    <div class="grid gap-6 border border-zinc-800 bg-zinc-900/30 p-6 md:grid-cols-2 md:p-8">
+      <div>
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-zinc-400">Guides</h2>
+        <ul class="mt-4 space-y-2">
+          {
+            feature.guides.map((guide) => (
+              <li>
+                <a href={guide.href} target="_blank" rel="noopener" class="inline-flex items-center gap-2 text-sm text-brand-300 hover:underline">
+                  <BookOpen size={14} aria-hidden="true" /> {guide.label}
+                </a>
+              </li>
+            ))
+          }
+        </ul>
       </div>
+      <a href={`/features/${next.slug}/`} class="group flex flex-col justify-center border border-zinc-800 bg-zinc-950 p-5 transition-colors hover:border-zinc-700">
+        <span class="text-xs text-zinc-500">Next</span>
+        <span class="mt-1 inline-flex items-center gap-2 text-lg font-semibold text-zinc-100">
+          {next.name}
+          <ArrowRight size={16} class="transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+        </span>
+        <span class="mt-1 text-sm text-zinc-400">{next.tagline}</span>
+      </a>
     </div>
   </section>
 </SiteLayout>

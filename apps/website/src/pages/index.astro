@@ -3,17 +3,17 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Code } from 'astro:components';
 import { codeTheme } from '../lib/code-theme';
-import { ArrowRight, Check, Copy, Database, Scale, Server } from '@lucide/astro';
+import { Database, Scale, Server } from '@lucide/astro';
 import GithubIcon from '../components/icons/GithubIcon.astro';
 import Button from '../components/Button.astro';
+import FeatureCard from '../components/FeatureCard.astro';
 import Section from '../components/Section.astro';
 import CodeTabs from '../components/home/CodeTabs.astro';
 import EngineDiagram from '../components/home/EngineDiagram.astro';
-import FeatureShowcase from '../components/home/FeatureShowcase.astro';
-import HeroSimulator from '../components/home/HeroSimulator.astro';
 import HowItWorks from '../components/home/HowItWorks.astro';
 import SiteLayout from '../layouts/SiteLayout.astro';
 import { EVENTS } from '../lib/analytics';
+import { FEATURES } from '../lib/features';
 import { SITE } from '../lib/site';
 import tourScenes from '../lib/tour.json';
 
@@ -32,70 +32,18 @@ const hasCaptionTrack = existsSync(join(process.cwd(), 'public/video/tour.vtt'))
 const repo = (path: string) => readFileSync(join(process.cwd(), '../..', path), 'utf8');
 const openapi = JSON.parse(repo('docs/openapi.json')) as { paths: Record<string, Record<string, unknown>> };
 const numbers = [
+  { value: (repo('packages/database/src/features.ts').match(/^  { key: '/gm) ?? []).length, label: 'features in the free, open-source edition' },
   {
-    index: '01 / OPEN-SOURCE',
-    value: (repo('packages/database/src/features.ts').match(/^  { key: '/gm) ?? []).length,
-    label: 'engine modules included in Community',
-    tone: 'text-brand-400',
+    value: Object.values(openapi.paths).reduce((total, path) => total + Object.keys(path).filter((method) => ['get', 'post', 'put', 'patch', 'delete'].includes(method)).length, 0),
+    label: 'API operations, each one documented',
   },
-  {
-    index: '02 / API SURFACE',
-    value: Object.values(openapi.paths).reduce(
-      (total, path) => total + Object.keys(path).filter((method) => ['get', 'post', 'put', 'patch', 'delete'].includes(method)).length,
-      0
-    ),
-    label: 'typed OpenAPI 3.1 operations',
-    tone: 'text-info-400',
-  },
-  {
-    index: '03 / UI KIT',
-    value: (repo('packages/react/src/components.tsx').match(/^export (function|const) [A-Z]/gm) ?? []).length,
-    label: 'drop-in React components',
-    tone: 'text-success-400',
-  },
-];
-
-const marqueeItems = [
-  'XP LEDGER',
-  'STREAK FREEZES',
-  'ACHIEVEMENTS',
-  'DAILY CHALLENGES',
-  'WALLETS & EXPIRY',
-  'REWARD STORE',
-  'WEEKLY LEAGUES',
-  'SEGMENTS',
-  'SIGNED WEBHOOKS',
-  'REACT UI KIT',
-  'OPENAPI 3.1',
-  'SELF-HOSTED POSTGRES',
-];
-
-const guarantees = [
-  ['01', 'Typed end to end', 'The SDK covers every public route, with automatic retries and clear error shapes.'],
-  ['02', 'Safe in the browser', 'Short-lived player tokens read only that player’s own progression and wallet state.'],
-  ['03', 'Live by default', 'Toasts, streaks, and leaderboards update the instant rewards land over SSE.'],
-  ['04', 'Verified API contract', 'An OpenAPI schema generated and tested against real server responses.'],
+  { value: (repo('packages/react/src/components.tsx').match(/^export (function|const) [A-Z]/gm) ?? []).length, label: 'ready-made React components' },
 ];
 
 const reasons = [
-  {
-    index: '01',
-    icon: Database,
-    title: 'Your data stays yours',
-    text: 'Player profiles, event logs, and reward ledgers live inside your own PostgreSQL. Nothing phones home.',
-  },
-  {
-    index: '02',
-    icon: Scale,
-    title: 'Zero per-user tax',
-    text: 'Run it for ten players or ten million. Every engine mechanic ships in the free, open-source edition.',
-  },
-  {
-    index: '03',
-    icon: Server,
-    title: 'One-command stack',
-    text: 'Docker Compose brings up the API, worker, dashboard, PostgreSQL, and Redis with health checks and migrations.',
-  },
+  { icon: Database, title: 'Your data stays yours', text: 'Player data, events and rewards live in your own PostgreSQL. Nothing is sent anywhere else.' },
+  { icon: Scale, title: 'No bill per user', text: 'Run it for ten players or ten million. The engine is open source and free, with no per-user pricing.' },
+  { icon: Server, title: 'Runs with one command', text: 'Docker Compose brings up the API, worker, dashboard, PostgreSQL and Redis, with health checks and migrations.' },
 ];
 ---
 
@@ -114,218 +62,122 @@ const reasons = [
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
   }}
 >
-  <!-- Top Spec Strip -->
-  <div class="border-b border-zinc-800/80 bg-zinc-950">
-    <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-6 py-2.5 font-mono text-[11px] text-zinc-400">
-      <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <span class="text-zinc-200">GAMI.FIED ENGINE</span>
-        <span class="text-zinc-600">/</span>
-        <span>OPEN SOURCE · AGPL-3.0 + MIT SDK</span>
-        <span class="hidden text-zinc-600 sm:inline">/</span>
-        <span class="hidden sm:inline">SELF-HOSTED</span>
-      </div>
-      <a href="/blog/" class="font-semibold text-brand-300 transition-colors hover:text-brand-200">
-        RELEASE NOTES →
-      </a>
-    </div>
-  </div>
-
-  <!-- Asymmetric 12-Col Hero -->
+  <!-- Hero -->
   <section class="relative overflow-hidden">
-    <div
-      class="bg-telemetry-grid pointer-events-none absolute inset-0 [mask-image:linear-gradient(to_bottom,#000_55%,transparent)]"
-      aria-hidden="true"
-    ></div>
-    <div class="relative mx-auto max-w-7xl px-6 py-12 sm:py-16 lg:grid lg:grid-cols-12 lg:items-center lg:gap-12 lg:py-20">
-      <!-- Left 7 cols: Editorial display statement -->
-      <div class="lg:col-span-7">
-        <p class="font-mono text-xs uppercase tracking-[0.16em] text-brand-400">
-          [00] SELF-HOSTED GAMIFICATION
-        </p>
-        <h1
-          class="mt-4 text-balance text-[clamp(2.75rem,5.4vw,5rem)] font-bold leading-[0.95] tracking-[-0.035em] text-zinc-50"
-          data-hero-headline
-        >
-          The gamification engine you run yourself.
-        </h1>
-        <div class="mt-7 border-t border-zinc-800/80 pt-6" data-hero-after>
-          <p class="max-w-xl text-pretty text-base leading-relaxed text-zinc-400 sm:text-lg">
-            Turn app events into XP ledgers, streak freezes, badges, leagues, and a real reward store. Test the live rules engine beside this headline, or spin up the full stack in one command.
-          </p>
-          <div class="mt-8 flex flex-wrap items-center gap-3">
-            <Button href="/playground/" class="btn-tactile">Open full playground</Button>
-            {
-              SITE.demoUrl && (
-                <Button href={`${SITE.demoUrl}/demo`} variant="secondary" track={EVENTS.demoStarted} trackSource="home-hero">
-                  Try the dashboard
-                </Button>
-              )
-            }
-            <a
-              href="#install"
-              data-track={EVENTS.installStarted}
-              data-track-source="home-hero"
-              class="inline-flex items-center gap-2 border border-zinc-800 bg-zinc-950 px-4 py-3 font-mono text-xs text-zinc-300 transition-colors hover:border-zinc-600 hover:text-zinc-50"
-            >
-              docker compose up -d →
-            </a>
-          </div>
-        </div>
+    <div class="pointer-events-none absolute inset-x-0 top-0 h-[560px] bg-[radial-gradient(55%_60%_at_50%_0%,color-mix(in_oklab,var(--color-brand-500)_20%,transparent),transparent)]" aria-hidden="true"></div>
+    <div class="relative mx-auto max-w-4xl px-6 pb-12 pt-20 text-center sm:pt-28">
+      <a
+        href="/blog/"
+        class="mb-6 inline-flex items-center gap-2 border border-zinc-800 bg-zinc-900/60 px-3 py-1 text-xs font-medium text-zinc-400 transition-colors hover:border-zinc-700 hover:text-zinc-200"
+      >
+        <span class="h-1.5 w-1.5 bg-brand-500" aria-hidden="true"></span>
+        Open source and self-hosted · Read what is new
+      </a>
+      <h1 class="text-balance text-4xl font-bold tracking-tight text-zinc-50 sm:text-6xl" data-hero-headline>
+        The gamification engine you run yourself
+      </h1>
+      <p class="mx-auto mt-6 max-w-2xl text-pretty text-lg leading-relaxed text-zinc-400" data-hero-after>
+        Turn what people do in your app into XP, streaks, badges, leaderboards, leagues and rewards. Open source, self-hosted, and your data never leaves your servers.
+      </p>
+      <div class="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row" data-hero-after>
+        <Button href="/playground/">Try it in your browser</Button>
+        {SITE.demoUrl && <Button href={`${SITE.demoUrl}/demo`} variant="secondary" track={EVENTS.demoStarted} trackSource="home-hero">Try the dashboard</Button>}
+        <Button href="#install" variant="secondary" track={EVENTS.installStarted} trackSource="home-hero">Install in one command</Button>
       </div>
-
-      <!-- Right 5 cols: Interactive Hardware Rules Simulator -->
-      <div class="mt-12 lg:col-span-5 lg:mt-0" data-hero-after>
-        <HeroSimulator />
-      </div>
+    </div>
+    <div class="relative px-6 pb-8">
+      <EngineDiagram />
     </div>
   </section>
 
-  <!-- Full-bleed Kinetic Marquee Strip -->
-  <div class="marquee-wrap overflow-hidden border-y border-zinc-800/80 bg-zinc-900/30 py-3" aria-hidden="true">
-    <div class="marquee-track font-mono text-xs tracking-[0.16em] text-zinc-400">
-      {
-        [0, 1].map(() => (
-          <div class="flex shrink-0 items-center">
-            {marqueeItems.map((item) => (
-              <span class="inline-flex items-center">
-                <span class="px-5">{item}</span>
-                <span class="text-brand-500">/</span>
-              </span>
-            ))}
-          </div>
-        ))
-      }
-    </div>
-  </div>
-
-  <!-- Monumental Typographic Numbers Strip -->
-  <section class="border-b border-zinc-800/80 bg-zinc-950" aria-label="Gami.Fied in numbers">
-    <dl class="mx-auto grid max-w-7xl divide-y divide-zinc-800/80 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+  <!-- Numbers -->
+  <section class="mx-auto max-w-6xl px-6 pb-8" aria-label="Gami.Fied in numbers">
+    <dl class="grid gap-px border border-zinc-800 bg-zinc-800 sm:grid-cols-3">
       {
         numbers.map((item) => (
-          <div class="px-6 py-10 sm:px-8 sm:py-12">
-            <dt class="font-mono text-[11px] uppercase tracking-[0.16em] text-zinc-500">{item.index}</dt>
-            <dd
-              class:list={['mt-4 text-5xl font-bold tracking-tighter tabular-nums sm:text-6xl lg:text-7xl', item.tone]}
-              data-count-to={item.value}
-            >
+          <div class="flex flex-col bg-zinc-950 px-6 py-6 text-center">
+            <dt class="order-2 mt-1 text-sm text-zinc-400">{item.label}</dt>
+            <dd class="text-3xl font-bold tracking-tight text-zinc-50 tabular-nums" data-count-to={item.value}>
               {item.value}
             </dd>
-            <p class="mt-3 text-sm text-zinc-400">{item.label}</p>
           </div>
         ))
       }
     </dl>
   </section>
 
-  <!-- Chapter 01: Interactive Editorial Feature Explorer -->
-  <Section
-    chapter="01"
-    eyebrow="Architecture"
-    title="Six pillars in one engine"
-    intro="Progression, an economy with expiry, weekly leagues, social feeds, webhooks, and admin controls—inspect each module below."
-  >
-    <FeatureShowcase />
-    <div class="mt-6 flex flex-wrap items-center justify-between gap-4 border border-zinc-800 bg-zinc-900/30 px-5 py-4 text-sm">
-      <p class="text-zinc-400">Preview the drop-in React components or inspect industry blueprints.</p>
-      <div class="flex flex-wrap items-center gap-5">
-        <a href="/components/" class="inline-flex items-center gap-1.5 font-semibold text-brand-300 hover:underline">
-          React components <ArrowRight size={14} aria-hidden="true" />
-        </a>
-        <a href="/use-cases/" class="inline-flex items-center gap-1.5 font-semibold text-zinc-200 hover:text-zinc-50 hover:underline">
-          Use cases <ArrowRight size={14} aria-hidden="true" />
-        </a>
-        <a href="/features/" class="inline-flex items-center gap-1.5 font-semibold text-zinc-400 hover:text-zinc-100 hover:underline">
-          All features <ArrowRight size={14} aria-hidden="true" />
-        </a>
-      </div>
-    </div>
-  </Section>
-
-  <!-- Chapter 02: Pinned Scroll-Scrubbed Pipeline -->
+  <!-- How it works -->
   <Section
     id="how-it-works"
-    chapter="02"
-    surface="subtle"
-    eyebrow="Pipeline"
+    eyebrow="How it works"
     title="Three steps from event to reward"
     intro="Send events from anywhere. Gami.Fied decides what they are worth, and your players see it straight away."
   >
     <HowItWorks />
   </Section>
 
-  <!-- Chapter 03: Event Schematic & Product Tour -->
-  <Section
-    id="tour"
-    chapter="03"
-    surface="bordered"
-    eyebrow="Under the hood"
-    title="Trace events and inspect the dashboard"
-    intro="Trigger a path in the schematic below, or watch the unscripted two-and-a-half-minute tour of the real workspace."
-  >
-    <div class="space-y-14">
-      <EngineDiagram />
+  <!-- Product tour -->
+  {
+    hasTour && (
+      <Section
+        id="tour"
+        eyebrow="See it"
+        title="The dashboard in two and a half minutes"
+        intro="Rules, badges, streaks, leaderboards, leagues and the store, recorded from the live demo. No sound, with captions."
+      >
+        <figure class="overflow-hidden border border-zinc-800 bg-zinc-950 shadow-[0_24px_80px_-24px_rgba(0,0,0,0.8)]" data-flatten>
+          <video
+            class="block h-auto w-full"
+            controls
+            playsinline
+            muted
+            preload="none"
+            poster="/video/tour-poster.jpg"
+            width="1440"
+            height="900"
+            aria-label="A tour of the Gami.Fied dashboard with demo data: the overview, sending traffic, rules, achievements, streaks, the leaderboard, leagues, the store and players."
+          >
+            <source src="/video/tour.mp4" type="video/mp4" />
+            {hasCaptionTrack && <track kind="captions" src="/video/tour.vtt" srclang="en" label="English" default />}
+            Your browser cannot play this video. <a href="/video/tour.mp4">Download it</a> instead.
+          </video>
+        </figure>
+        <details class="mt-4 text-sm text-zinc-400">
+          <summary class="cursor-pointer text-zinc-300 hover:text-zinc-100">Read what the tour shows</summary>
+          <ol class="mt-3 list-decimal space-y-2 pl-5 leading-relaxed">
+            {tourScenes.map((scene) => <li>{scene.caption}</li>)}
+          </ol>
+        </details>
+      </Section>
+    )
+  }
 
-      {
-        hasTour && (
-          <div>
-            <figure class="overflow-hidden border border-zinc-800 bg-zinc-950" data-flatten>
-              <div
-                class="flex items-center justify-between border-b border-zinc-800 bg-zinc-900/60 px-4 py-2.5 font-mono text-[11px] text-zinc-400"
-                aria-hidden="true"
-              >
-                <span>RECORDING / DASHBOARD TOUR (2:30)</span>
-                <span class="text-zinc-300">DEMO WORKSPACE</span>
-              </div>
-              <video
-                class="block h-auto w-full"
-                controls
-                playsinline
-                muted
-                preload="none"
-                poster="/video/tour-poster.jpg"
-                width="1440"
-                height="900"
-                aria-label="A tour of the Gami.Fied dashboard with demo data: the overview, sending traffic, rules, achievements, streaks, the leaderboard, leagues, the store and players."
-              >
-                <source src="/video/tour.mp4" type="video/mp4" />
-                {hasCaptionTrack && <track kind="captions" src="/video/tour.vtt" srclang="en" label="English" default />}
-                Your browser cannot play this video. <a href="/video/tour.mp4">Download it</a> instead.
-              </video>
-            </figure>
-            <details class="mt-4 text-sm text-zinc-400">
-              <summary class="cursor-pointer font-mono text-xs text-zinc-300 hover:text-zinc-100">Read tour transcript</summary>
-              <ol class="mt-3 list-decimal space-y-2 pl-5 leading-relaxed">
-                {tourScenes.map((scene) => <li>{scene.caption}</li>)}
-              </ol>
-            </details>
-          </div>
-        )
-      }
+  <!-- Features -->
+  <Section
+    eyebrow="Everything in one engine"
+    title="More than points and badges"
+    intro="Progression, a points economy, competition, community, integrations and the controls to run it, all in the free, open-source edition."
+  >
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-reveal-group>
+      {FEATURES.map((feature) => <FeatureCard feature={feature} />)}
     </div>
   </Section>
 
-  <!-- Chapter 04: Code -->
-  <Section
-    chapter="04"
-    surface="subtle"
-    eyebrow="Developer experience"
-    title="Five lines to your first reward"
-    intro="Typed SDK, plain HTTP, or drop-in React components. Pick what fits your stack."
-  >
-    <div class="grid items-start gap-8 lg:grid-cols-12">
-      <div class="min-w-0 lg:col-span-7">
-        <CodeTabs />
-      </div>
-      <ul class="divide-y divide-zinc-800/80 border border-zinc-800 bg-zinc-950 lg:col-span-5" data-reveal-group>
+  <!-- Code -->
+  <Section eyebrow="For developers" title="Five lines to your first reward" intro="Typed SDK, plain HTTP, or drop-in React components. Pick what fits.">
+    <div class="grid items-start gap-8 lg:grid-cols-[1.25fr_1fr]">
+      <CodeTabs />
+      <ul class="space-y-5 text-sm" data-reveal-group>
         {
-          guarantees.map(([num, title, text]) => (
-            <li class="flex gap-4 p-5">
-              <span class="font-mono text-xs text-brand-400">{num}</span>
-              <div>
-                <p class="font-semibold text-zinc-100">{title}</p>
-                <p class="mt-1 text-sm leading-relaxed text-zinc-400">{text}</p>
-              </div>
+          [
+            ['Typed end to end', 'The SDK covers every public route, with retries and clear errors.'],
+            ['Safe in the browser', 'Short-lived player tokens read only that player\'s own data.'],
+            ['Live by default', 'Toasts and leaderboards update the moment rewards land.'],
+            ['Documented API', 'An OpenAPI document, tested against the real responses.'],
+          ].map(([title, text]) => (
+            <li class="border-l-2 border-brand-500/60 pl-4">
+              <p class="font-semibold text-zinc-100">{title}</p>
+              <p class="mt-1 leading-relaxed text-zinc-400">{text}</p>
             </li>
           ))
         }
@@ -333,156 +185,58 @@ const reasons = [
     </div>
   </Section>
 
-  <!-- Chapter 05: Why Self-Hosted & Install -->
-  <Section
-    id="install"
-    chapter="05"
-    surface="bordered"
-    eyebrow="Self-hosted"
-    title="Own the engine, deploy in minutes"
-    intro="Download the release files, fill in your secrets, and start the stack. Upgrades are one setting."
-  >
-    <div class="grid divide-y divide-zinc-800 border border-zinc-800 bg-zinc-950 md:grid-cols-3 md:divide-x md:divide-y-0" data-reveal-group>
+  <!-- Why self-hosted -->
+  <Section eyebrow="Why self-hosted" title="Own the engine, not just the integration">
+    <div class="grid gap-4 md:grid-cols-3" data-reveal-group>
       {
         reasons.map((reason) => (
-          <div class="p-6 sm:p-8">
-            <div class="flex items-center justify-between">
-              <span class="font-mono text-xs text-brand-400">[{reason.index}]</span>
-              <reason.icon size={18} class="text-zinc-400" aria-hidden="true" />
-            </div>
-            <h3 class="mt-5 text-base font-semibold text-zinc-100">{reason.title}</h3>
+          <div class="border border-zinc-800 bg-zinc-900/30 p-6">
+            <reason.icon size={20} class="text-brand-400" aria-hidden="true" />
+            <h3 class="mt-4 font-semibold text-zinc-100">{reason.title}</h3>
             <p class="mt-2 text-sm leading-relaxed text-zinc-400">{reason.text}</p>
           </div>
         ))
       }
     </div>
+    <p class="mt-6 text-sm text-zinc-500">
+      Comparing options? See <a href="/compare/" class="text-brand-300 underline-offset-4 hover:underline">how Gami.Fied compares</a>, including where it is weaker.
+    </p>
+  </Section>
 
-    <div class="mt-8 grid items-start gap-8 lg:grid-cols-12">
-      <div class="min-w-0 border border-zinc-800 bg-zinc-950 lg:col-span-7" data-install-box data-raw-code={install}>
-        <div class="flex items-center justify-between gap-2 border-b border-zinc-800 bg-zinc-900/40 px-4 py-2.5">
-          <span class="font-mono text-xs text-zinc-400">docker-compose.yml · bash</span>
-          <button
-            type="button"
-            data-copy-install
-            aria-label="Copy install commands"
-            class="inline-flex items-center gap-1.5 border border-zinc-800 bg-zinc-950 px-2.5 py-1 font-mono text-[11px] text-zinc-300 transition-colors hover:border-zinc-600 hover:text-zinc-100 data-[copied=true]:border-success-800/70 data-[copied=true]:text-success-400"
-          >
-            <Copy size={12} class="copy-icon" aria-hidden="true" />
-            <Check size={12} class="copied-icon hidden" aria-hidden="true" />
-            <span data-copy-label>Copy</span>
-          </button>
-          <span class="sr-only" aria-live="polite" data-copy-status></span>
-        </div>
-        <div class="overflow-x-auto p-5 text-[13px] leading-relaxed [&_pre]:!bg-transparent">
-          <Code code={install} lang="bash" theme={codeTheme} />
-        </div>
+  <!-- Install -->
+  <Section id="install" eyebrow="Install" title="Up and running in minutes" intro="Download the release files, fill in your secrets, and start it. Upgrades are one setting.">
+    <div class="grid items-start gap-8 lg:grid-cols-[1.4fr_1fr]">
+      <div class="overflow-x-auto border border-zinc-800 bg-zinc-950 p-5 text-[13px] leading-relaxed [&_pre]:!bg-transparent">
+        <Code code={install} lang="bash" theme={codeTheme} />
       </div>
-
-      <div class="space-y-5 border border-zinc-800 bg-zinc-900/20 p-6 lg:col-span-5">
-        <p class="text-sm leading-relaxed text-zinc-400">
-          The dashboard opens at <code class="bg-zinc-800/80 px-1.5 py-0.5 text-zinc-200">http://localhost:3000</code>. Images are published for <code class="font-mono text-zinc-300">amd64</code> and <code class="font-mono text-zinc-300">arm64</code>.
-        </p>
+      <div class="space-y-4 text-sm text-zinc-400">
+        <p>The dashboard opens at <code class="bg-zinc-800/80 px-1 py-0.5 text-zinc-200">http://localhost:3000</code>. Images are published for amd64 and arm64.</p>
         <div class="flex flex-wrap gap-3">
           <Button href="/docs/" variant="secondary">Read the install guide</Button>
-          <Button href={SITE.releases} variant="secondary" external track={EVENTS.installStarted} trackSource="home-install">
-            Latest release
-          </Button>
+          <Button href={SITE.releases} variant="secondary" external track={EVENTS.installStarted} trackSource="home-install">See the latest release</Button>
         </div>
-        <p class="border-t border-zinc-800/80 pt-4 text-xs text-zinc-400">
-          Comparing options? See <a href="/compare/" class="text-brand-300 underline-offset-4 hover:underline">how Gami.Fied compares</a>, including where it is weaker.
-        </p>
       </div>
     </div>
   </Section>
 
-  <!-- Signal-Orange Editorial Final CTA -->
-  <section class="border-t border-zinc-800/80 bg-zinc-900/20 py-16 sm:py-24">
-    <div class="mx-auto max-w-7xl px-6">
-      <div class="brand-slab border border-brand-700/40 p-8 sm:p-14 lg:grid lg:grid-cols-12 lg:items-end lg:gap-10">
-        <div class="lg:col-span-8">
-          <p class="brand-slab-muted font-mono text-xs uppercase tracking-[0.16em]">OPEN SOURCE · SELF-HOSTED</p>
-          <h2 class="mt-3 text-balance text-3xl font-bold tracking-tight sm:text-5xl">
-            Give your players a reason to come back.
-          </h2>
-          <p class="brand-slab-muted mt-4 max-w-xl text-base leading-relaxed">
-            Free and open source forever. Spin it up on your own servers today, or star the repository to follow along.
-          </p>
-        </div>
-        <div class="mt-8 flex flex-wrap gap-3 lg:col-span-4 lg:mt-0 lg:justify-end">
-          <a
-            href="/docs/"
-            class="brand-slab-btn-dark inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold transition-colors"
-          >
-            Get started →
-          </a>
-          <a
-            href={SITE.github}
-            target="_blank"
-            rel="noopener"
-            class="brand-slab-btn-outline inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold transition-colors"
-          >
-            <GithubIcon size={16} /> Star on GitHub
-          </a>
-        </div>
+  <!-- Final call to action -->
+  <section class="mx-auto max-w-6xl px-6 pb-24">
+    <div class="relative overflow-hidden border border-zinc-800 bg-zinc-900/40 px-8 py-14 text-center sm:px-16" data-glow>
+      <div class="cta-glow pointer-events-none absolute inset-0" aria-hidden="true"></div>
+      <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(50%_80%_at_50%_100%,color-mix(in_oklab,var(--color-brand-500)_16%,transparent),transparent)]" aria-hidden="true"></div>
+      <h2 class="relative text-balance text-3xl font-bold tracking-tight text-zinc-50">Give your players a reason to come back</h2>
+      <p class="relative mx-auto mt-4 max-w-xl text-zinc-400">Free and open source. Install it today, or star the project to follow along.</p>
+      <div class="relative mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+        <Button href="/docs/">Get started</Button>
+        <Button href={SITE.github} variant="secondary" external>
+          <GithubIcon size={16} /> Star on GitHub
+        </Button>
       </div>
     </div>
   </section>
 </SiteLayout>
 
-<style>
-  [data-copy-install][data-copied='true'] .copy-icon {
-    display: none;
-  }
-  [data-copy-install][data-copied='true'] .copied-icon {
-    display: inline-block;
-  }
-</style>
-
 <script>
   import '../motion/scenes/hero';
   import '../motion/scenes/home';
-
-  const setupInstallCopy = () => {
-    document.querySelectorAll<HTMLElement>('[data-install-box]').forEach((box) => {
-      if (box.dataset.ready) return;
-      box.dataset.ready = 'true';
-      const btn = box.querySelector<HTMLButtonElement>('[data-copy-install]');
-      const label = box.querySelector<HTMLElement>('[data-copy-label]');
-      const status = box.querySelector<HTMLElement>('[data-copy-status]');
-      const page = new AbortController();
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      document.addEventListener(
-        'astro:before-swap',
-        () => {
-          page.abort();
-          if (timer) clearTimeout(timer);
-        },
-        { once: true }
-      );
-      btn?.addEventListener(
-        'click',
-        async () => {
-          const code = box.dataset.rawCode ?? '';
-          if (!code) return;
-          try {
-            await navigator.clipboard.writeText(code);
-            btn.dataset.copied = 'true';
-            if (label) label.textContent = 'Copied';
-            if (status) status.textContent = 'Install commands copied to clipboard';
-            if (timer) clearTimeout(timer);
-            timer = setTimeout(() => {
-              delete btn.dataset.copied;
-              if (label) label.textContent = 'Copy';
-              if (status) status.textContent = '';
-            }, 1800);
-          } catch {
-            // Clipboard unavailable.
-          }
-        },
-        { signal: page.signal }
-      );
-    });
-  };
-  setupInstallCopy();
-  document.addEventListener('astro:page-load', setupInstallCopy);
 </script>

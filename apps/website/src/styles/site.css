@@ -89,117 +89,10 @@
   --motion-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
 }
 
-  /* Waiting to be revealed. Only while the reveal script runs, so content is never lost without it. */
+/* Waiting to be revealed. Only while the reveal script runs, so content is never lost without it. */
 html[data-motion] [data-reveal]:not([data-revealed]),
 html[data-motion] [data-reveal-group]:not([data-revealed]) > * {
   opacity: 0;
-}
-
-/* Subtle architectural telemetry grid backdrop for spec-sheet framing. */
-.bg-telemetry-grid {
-  background-image:
-    linear-gradient(to right, color-mix(in oklab, var(--color-zinc-800) 35%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in oklab, var(--color-zinc-800) 35%, transparent) 1px, transparent 1px);
-  background-size: 40px 40px;
-}
-
-/* Kinetic marquee strip. */
-@keyframes marquee-scroll {
-  from {
-    transform: translateX(0);
-  }
-  to {
-    transform: translateX(-50%);
-  }
-}
-.marquee-track {
-  display: flex;
-  width: max-content;
-  will-change: transform;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .marquee-track {
-    animation: marquee-scroll 38s linear infinite;
-  }
-  .marquee-wrap:hover .marquee-track {
-    animation-play-state: paused;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .marquee-wrap {
-    overflow-x: auto;
-  }
-}
-
-/* Floating +XP particle used by the Hero Arcade Simulator. */
-@keyframes xp-float {
-  0% {
-    opacity: 0;
-    transform: translateY(4px) scale(0.92);
-  }
-  20% {
-    opacity: 1;
-    transform: translateY(-2px) scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(-28px) scale(0.96);
-  }
-}
-.animate-xp-float {
-  animation: xp-float 650ms var(--motion-ease-out) forwards;
-}
-@media (prefers-reduced-motion: reduce) {
-  .animate-xp-float {
-    animation: none;
-    opacity: 1;
-  }
-}
-
-/* Tactile hardware-key press feedback. */
-.btn-tactile {
-  box-shadow: 3px 3px 0 0 var(--color-zinc-800);
-  transition: transform 120ms ease, box-shadow 120ms ease, background-color 150ms ease, border-color 150ms ease;
-}
-.btn-tactile:hover {
-  transform: translate(-1px, -1px);
-  box-shadow: 4px 4px 0 0 var(--color-brand-500);
-}
-.btn-tactile:active {
-  transform: translate(2px, 2px);
-  box-shadow: 1px 1px 0 0 var(--color-zinc-800);
-}
-@media (prefers-reduced-motion: reduce) {
-  .btn-tactile,
-  .btn-tactile:hover,
-  .btn-tactile:active {
-    transform: none;
-    transition: background-color 150ms ease, border-color 150ms ease;
-  }
-}
-
-/* High-contrast signal-orange editorial slab (consistent across dark and warm-paper light modes). */
-.brand-slab {
-  background-color: var(--color-brand-500);
-  color: #09090b;
-}
-.brand-slab-muted {
-  color: rgb(9 9 11 / 0.78);
-}
-.brand-slab-btn-dark {
-  background-color: #09090b;
-  color: #f6f4ef;
-}
-.brand-slab-btn-dark:hover {
-  background-color: #18181b;
-}
-.brand-slab-btn-outline {
-  border: 1px solid rgb(9 9 11 / 0.35);
-  color: #09090b;
-}
-.brand-slab-btn-outline:hover {
-  background-color: rgb(9 9 11 / 0.08);
-  border-color: #09090b;
 }
 
 /* The header gains a stronger background and a shadow as the page scrolls, with no JavaScript.
@@ -307,7 +200,12 @@ html[data-motion] [data-reveal-group]:not([data-revealed]) > * {
   color: var(--color-success-300);
 }
 
-/* Removed generic CTA radial glow in favor of crisp architectural blocks. */
+/* The final call to action's glow follows the pointer. */
+.cta-glow {
+  background: radial-gradient(420px circle at var(--glow-x, 50%) var(--glow-y, 50%), color-mix(in oklab, var(--color-brand-500) 18%, transparent), transparent 70%);
+  opacity: var(--glow-opacity, 0);
+  transition: opacity var(--motion-enter) var(--motion-ease-out);
+}
 
 /* ---------- Quiet pages ---------- */
 

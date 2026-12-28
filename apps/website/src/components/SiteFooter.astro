@@ -4,29 +4,25 @@ import { FOOTER, SITE } from '../lib/site';
 const year = new Date().getFullYear();
 ---
 
-<footer class="border-t border-zinc-800/80 bg-zinc-950">
-  <div class="mx-auto grid max-w-7xl gap-10 px-6 py-14 md:grid-cols-[1.4fr_repeat(3,1fr)]">
+<footer class="border-t border-zinc-800/80">
+  <div class="mx-auto grid max-w-6xl gap-10 px-6 py-14 md:grid-cols-[1.4fr_repeat(3,1fr)]">
     <div>
       <a href="/" class="flex items-center gap-2.5 font-bold text-zinc-100">
         <img src="/favicon.svg" alt="" width="24" height="24" class="border border-zinc-800" />
         {SITE.name}
       </a>
-      <p class="mt-3 max-w-xs text-sm leading-relaxed text-zinc-400">{SITE.tagline}.</p>
-      <div class="mt-4 flex flex-wrap gap-2 font-mono text-[11px]">
-        <span class="border border-zinc-800 bg-zinc-900/60 px-2 py-0.5 text-zinc-400">AGPL-3.0 Server</span>
-        <span class="border border-zinc-800 bg-zinc-900/60 px-2 py-0.5 text-zinc-400">MIT SDK</span>
-      </div>
+      <p class="mt-3 max-w-xs text-sm leading-relaxed text-zinc-500">{SITE.tagline}.</p>
     </div>
     {
       FOOTER.map((column) => (
         <div>
-          <h2 class="font-mono text-xs font-semibold uppercase tracking-[0.16em] text-zinc-400">{column.title}</h2>
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-400">{column.title}</h2>
           <ul class="mt-3 space-y-2 text-sm">
             {column.links.map((link) => (
               <li>
                 <a
                   href={link.href}
-                  class="text-zinc-400 transition-colors hover:text-zinc-100"
+                  class="text-zinc-500 transition-colors hover:text-zinc-200"
                   {...(link.external ? { target: '_blank', rel: 'noopener' } : {})}
                 >
                   {link.label}
@@ -38,20 +34,9 @@ const year = new Date().getFullYear();
       ))
     }
   </div>
-
-  <!-- Editorial wordmark -->
-  <div class="overflow-hidden border-t border-zinc-800/80">
-    <div class="mx-auto max-w-7xl px-6 py-6 sm:py-8">
-      <p class="select-none text-[clamp(3.25rem,13vw,10rem)] font-bold leading-[0.85] tracking-[-0.04em] text-zinc-800/80" aria-hidden="true">
-        GAMI.FIED
-      </p>
-    </div>
-  </div>
-
-  <div class="border-t border-zinc-800/70">
-    <p class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-6 py-5 font-mono text-[11px] text-zinc-500">
-      <span>© {year} {SITE.name} · Self-hosted open-source gamification</span>
-      <span><a class="underline hover:text-zinc-200" href="/legal/licences/">Licences</a> · <a class="underline hover:text-zinc-200" href="/legal/privacy/">Privacy</a></span>
+  <div class="border-t border-zinc-900">
+    <p class="mx-auto max-w-6xl px-6 py-6 text-xs text-zinc-400">
+      © {year} {SITE.name}. The server is AGPL-3.0 and the SDK is MIT. See <a class="underline hover:text-zinc-400" href="/legal/licences/">licences</a>.
     </p>
   </div>
 </footer>
