@@ -67,7 +67,11 @@ const weaker = [
 ];
 
 const icon = { yes: Check, no: X, partly: Minus } as const;
-const tone = { yes: 'text-success-400', no: 'text-zinc-600', partly: 'text-warning-400' } as const;
+const tone = {
+  yes: 'border-success-800/70 bg-success-950/50 text-success-400',
+  no: 'border-zinc-800 bg-zinc-900 text-zinc-500',
+  partly: 'border-warning-800/70 bg-warning-950/50 text-warning-400',
+} as const;
 const label = { yes: 'Yes', no: 'No', partly: 'Partly' } as const;
 ---
 
@@ -77,10 +81,10 @@ const label = { yes: 'Yes', no: 'No', partly: 'Partly' } as const;
     eyebrow="Compare"
     title="How Gami.Fied compares"
     intro="An honest look at the options, including where Gami.Fied is not the best choice yet."
-    class="pt-24"
+    class="pt-20 sm:pt-24"
   >
     <p class="mb-3 text-xs text-zinc-500 md:hidden">Swipe sideways to see every column.</p>
-    <div class="scroll-table relative overflow-x-auto border border-zinc-800" tabindex="0" role="region" aria-label="Comparison table">
+    <div class="scroll-table relative overflow-x-auto border border-zinc-800 bg-zinc-950" tabindex="0" role="region" aria-label="Comparison table">
       <table class="w-full min-w-[820px] border-collapse text-left text-sm">
         <caption class="sr-only">Gami.Fied compared with other options</caption>
         <thead>
@@ -88,7 +92,13 @@ const label = { yes: 'Yes', no: 'No', partly: 'Partly' } as const;
             <th scope="col" class="w-56 max-md:w-32 px-4 py-4 font-medium text-zinc-500"><span class="sr-only">Feature</span></th>
             {
               columns.map((column, index) => (
-                <th scope="col" class:list={['px-4 py-4 font-semibold', index === 0 ? 'bg-brand-500/10 text-brand-200' : 'text-zinc-200']}>
+                <th
+                  scope="col"
+                  class:list={[
+                    'px-4 py-4 font-semibold',
+                    index === 0 ? 'border-t-2 border-t-brand-500 bg-brand-500/10 text-brand-200' : 'text-zinc-200',
+                  ]}
+                >
                   {column}
                 </th>
               ))
@@ -98,14 +108,16 @@ const label = { yes: 'Yes', no: 'No', partly: 'Partly' } as const;
         <tbody>
           {
             rows.map((row) => (
-              <tr class="border-b border-zinc-800/70 last:border-0">
+              <tr class="border-b border-zinc-800/70 transition-colors hover:bg-zinc-900/40 last:border-0">
                 <th scope="row" class="px-4 py-4 font-medium text-zinc-300 max-md:max-w-32 max-md:text-xs">{row.label}</th>
                 {row.cells.map((cell, index) => {
                   const Icon = icon[cell.mark];
                   return (
                     <td class:list={['px-4 py-4 align-top', index === 0 && 'bg-brand-500/5']}>
-                      <span class="inline-flex items-start gap-2">
-                        <Icon size={16} class:list={['mt-0.5 shrink-0', tone[cell.mark]]} aria-hidden="true" />
+                      <span class="inline-flex items-start gap-2.5">
+                        <span class:list={['mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center border', tone[cell.mark]]}>
+                          <Icon size={12} aria-hidden="true" />
+                        </span>
                         <span class="sr-only">{label[cell.mark]}</span>
                         {cell.note && <span class="text-zinc-400">{cell.note}</span>}
                       </span>
@@ -147,12 +159,13 @@ const label = { yes: 'Yes', no: 'No', partly: 'Partly' } as const;
     </p>
   </Section>
 
-  <Section eyebrow="Being honest" title="Where Gami.Fied is weaker today" intro="These are real gaps. Most are planned, but if one matters to you now, another option may suit you better.">
+  <Section surface="subtle" eyebrow="Being honest" title="Where Gami.Fied is weaker today" intro="These are real gaps. Most are planned, but if one matters to you now, another option may suit you better.">
     <ul class="grid gap-4 md:grid-cols-2 lg:grid-cols-3" data-reveal-group>
       {
-        weaker.map((item) => (
-          <li class="border border-zinc-800 bg-zinc-900/30 p-6">
-            <h3 class="font-semibold text-zinc-100">{item.title}</h3>
+        weaker.map((item, index) => (
+          <li class="border border-zinc-800 bg-zinc-950/60 p-6">
+            <span class="font-mono text-[11px] text-warning-400">[{String(index + 1).padStart(2, '0')}]</span>
+            <h3 class="mt-2 font-semibold text-zinc-100">{item.title}</h3>
             <p class="mt-2 text-sm leading-relaxed text-zinc-400">{item.text}</p>
           </li>
         ))
@@ -160,7 +173,7 @@ const label = { yes: 'Yes', no: 'No', partly: 'Partly' } as const;
     </ul>
   </Section>
 
-  <Section eyebrow="When it fits" title="Gami.Fied is a good fit when" class="pb-24">
+  <Section surface="bordered" eyebrow="When it fits" title="Gami.Fied is a good fit when" class="pb-24">
     <div class="grid items-start gap-8 lg:grid-cols-[1.3fr_1fr]">
       <ul class="space-y-3 text-zinc-300">
         {

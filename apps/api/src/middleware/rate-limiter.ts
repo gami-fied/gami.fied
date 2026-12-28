@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import type { FastifyRequest, FastifyReply } from 'fastify';
-import { getPlatformSettings } from '@gami/database';
+import { getAuthSecret, getPlatformSettings } from '@gami/database';
 import { getRedisConnection } from '@gami/queue';
 import { isInternalCall } from '../public/internal-call.js';
 
@@ -112,12 +112,43 @@ export async function checkCallerRateLimit(reply: FastifyReply, kind: 'key' | 'p
 
 const IP_LIMIT_EXEMPT_ROUTES = new Set(['/health', '/ready', '/metrics']);
 
-function extractSessionLimitKey(request: FastifyRequest): string | null {
+export function extractSessionLimitKey(request: FastifyRequest): string | null {
   const cookieHeader = request.headers.cookie;
   if (!cookieHeader || typeof cookieHeader !== 'string') return null;
-  const match = cookieHeader.match(/(?:^|;\s*)(?:__Secure-)?better-auth\.session_token=([^;]+)/);
+  const match = cookieHeader.match(/(?:^|;\s*)(?:__Secure-|__Host-)?better-auth\.session_token=([^;]+)/);
   if (!match?.[1]) return null;
-  const hash = crypto.createHash('sha256').update(match[1]).digest('hex').slice(0, 16);
+
+  let raw = match[1].trim();
+  if (raw.startsWith('"') && raw.endsWith('"') && raw.length >= 2) {
+    raw = raw.slice(1, -1);
+  }
+
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+
+  // Better Auth / better-call signs cookies as `<token>.<base64-hmac-sha256>` (44 chars ending with '=').
+  const dotIdx = decoded.lastIndexOf('.');
+  if (dotIdx < 1) return null;
+  const signedValue = decoded.slice(0, dotIdx);
+  const signature = decoded.slice(dotIdx + 1);
+  if (signature.length !== 44 || !signature.endsWith('=')) return null;
+
+  const expected = crypto
+    .createHmac('sha256', getAuthSecret())
+    .update(signedValue)
+    .digest('base64');
+
+  const sigBuf = Buffer.from(signature, 'utf8');
+  const expBuf = Buffer.from(expected, 'utf8');
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return null;
+  }
+
+  const hash = crypto.createHash('sha256').update(signedValue).digest('hex').slice(0, 16);
   return `session:${hash}`;
 }
 

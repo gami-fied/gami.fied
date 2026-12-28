@@ -16,29 +16,48 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Fails when the tag, package.json, the npm packages and the docs do not all name the same
       # version, or CHANGELOG.md has no section for it. Nothing is published in that case.
-      - run: node scripts/set-version.mjs --check "${{ github.ref_name }}"
+      - env:
+          TAG: ${{ github.ref_name }}
+        run: node scripts/set-version.mjs --check "$TAG"
 
   verify:
     name: Verify
     needs: version
+    permissions:
+      contents: read
+      security-events: write
     uses: ./.github/workflows/ci.yml
 
-  images:
-    name: Publish ${{ matrix.app }}
+  images-build:
+    name: Build ${{ matrix.app }} (${{ matrix.arch }})
     needs: verify
-    runs-on: ubuntu-latest
-    # A normal build takes about 15 minutes. A stuck one fails here instead of after six hours.
+    runs-on: ${{ matrix.runner }}
+    # A normal native build takes a few minutes. A stuck one fails here instead of after six hours.
     timeout-minutes: 45
     permissions:
       contents: read
       packages: write
+      security-events: write
     strategy:
       fail-fast: true
       matrix:
         app: [api, worker, dashboard]
+        platform: [linux/amd64, linux/arm64]
+        include:
+          - platform: linux/amd64
+            arch: amd64
+            runner: ubuntu-latest
+          - platform: linux/arm64
+            arch: arm64
+            runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - name: Compute image name
+        id: image-ref
+        env:
+          OWNER: ${{ github.repository_owner }}
+          APP: ${{ matrix.app }}
+        run: printf 'image=ghcr.io/%s/gami-%s\n' "${OWNER,,}" "$APP" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -57,19 +76,134 @@ jobs:
           labels: |
             org.opencontainers.image.title=Gami.Fied ${{ matrix.app }}
             org.opencontainers.image.licenses=AGPL-3.0-only
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: apps/${{ matrix.app }}/Dockerfile
-          platforms: linux/amd64,linux/arm64
+          platforms: ${{ matrix.platform }}
           build-args: GAMI_VERSION=${{ steps.meta.outputs.version }}
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          outputs: type=image,name=${{ steps.image-ref.outputs.image }},push-by-digest=true,name-canonical=true,push=true
           provenance: mode=max
           sbom: true
-          cache-from: type=gha,scope=${{ matrix.app }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.app }}
+          cache-from: type=gha,scope=${{ matrix.app }}-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.app }}-${{ matrix.arch }}
+      # Scan each native platform image by digest (including arm64) before publishing tags.
+      - name: Scan image (SARIF)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+          TRIVY_PLATFORM: ${{ matrix.platform }}
+        with:
+          image-ref: ${{ steps.image-ref.outputs.image }}@${{ steps.build.outputs.digest }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          format: sarif
+          limit-severities-for-sarif: true
+          output: trivy-${{ matrix.app }}-${{ matrix.arch }}.sarif
+          exit-code: '0'
+      - name: Upload Trivy SARIF artifact
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-sarif-${{ matrix.app }}-${{ matrix.arch }}
+          path: trivy-${{ matrix.app }}-${{ matrix.arch }}.sarif
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Upload Trivy SARIF to Code Scanning
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: trivy-${{ matrix.app }}-${{ matrix.arch }}.sarif
+          category: trivy-release-${{ matrix.app }}-${{ matrix.arch }}
+      - name: Gate on fixable HIGH/CRITICAL vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+          TRIVY_PLATFORM: ${{ matrix.platform }}
+        with:
+          image-ref: ${{ steps.image-ref.outputs.image }}@${{ steps.build.outputs.digest }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          format: table
+          exit-code: '1'
+      - name: Export digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          mkdir -p "${RUNNER_TEMP}/digests"
+          touch "${RUNNER_TEMP}/digests/${DIGEST#sha256:}"
+      - name: Upload digest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digests-${{ matrix.app }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  images:
+    name: Publish ${{ matrix.app }}
+    needs: images-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: true
+      matrix:
+        app: [api, worker, dashboard]
+    steps:
+      - name: Download digests
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          path: ${{ runner.temp }}/digests
+          pattern: digests-${{ matrix.app }}-*
+          merge-multiple: true
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/gami-${{ matrix.app }}
+          # Pre-releases such as 1.2.3-rc.1 only get their exact tag, and never `latest`.
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
+          labels: |
+            org.opencontainers.image.title=Gami.Fied ${{ matrix.app }}
+            org.opencontainers.image.licenses=AGPL-3.0-only
+      - name: Create manifest list and push
+        working-directory: ${{ runner.temp }}/digests
+        env:
+          OWNER: ${{ github.repository_owner }}
+          APP: ${{ matrix.app }}
+          META_JSON: ${{ steps.meta.outputs.json }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${OWNER,,}/gami-${APP}"
+          mapfile -t tag_args < <(jq -r '.tags[] | ("-t", .)' <<< "$META_JSON")
+          sources=()
+          for digest in *; do
+            sources+=("${image}@sha256:${digest}")
+          done
+          if [[ "${#tag_args[@]}" -eq 0 || "${#sources[@]}" -lt 2 ]]; then
+            echo "::error::Expected tags and both platform digests for ${image}, got ${#tag_args[@]} tag args and ${#sources[@]} digests."
+            exit 1
+          fi
+          docker buildx imagetools create "${tag_args[@]}" "${sources[@]}"
+          docker buildx imagetools inspect "${image}:${VERSION}"
 
   github-release:
     name: Create GitHub release
@@ -129,11 +263,10 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          # Trusted publishing needs npm 11.5.1 or later. Node 24 LTS ships npm 11.x natively.
+          node-version: 24
           cache: pnpm
           registry-url: https://registry.npmjs.org
-      # Trusted publishing needs npm 11.5.1 or later. Node 22 comes with npm 10.
-      - run: npm install --global npm@11.21.1
       - run: pnpm install --frozen-lockfile --filter "@gami.fied/elements..."
       - run: pnpm --filter "@gami.fied/elements..." build
       # In order, because each depends on the one before. `pnpm pack` turns `workspace:*` into the

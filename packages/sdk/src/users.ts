@@ -27,6 +27,7 @@ export class UsersResource {
         limit: params.limit ?? 25,
         search: params.search,
       },
+      signal: params.signal,
     });
   }
 
@@ -41,7 +42,8 @@ export class UsersResource {
 
     return this.http.request<UserRecord>({
       method: 'GET',
-      path: projectPath(params.projectId, `/users/${params.userId}`),
+      path: projectPath(params.projectId, `/users/${encodeURIComponent(params.userId)}`),
+      signal: params.signal,
     });
   }
 
@@ -59,6 +61,7 @@ export class UsersResource {
     return this.http.request<UserRecord>({
       method: 'GET',
       path: projectPath(params.projectId, `/users/by-external-id/${encodedExternalId}`),
+      signal: params.signal,
     });
   }
 
@@ -81,6 +84,7 @@ export class UsersResource {
         avatarUrl: params.avatarUrl,
         metadata: params.metadata || {},
       },
+      signal: params.signal,
     });
   }
 
@@ -95,7 +99,7 @@ export class UsersResource {
 
     return this.http.request<UserRecord>({
       method: 'PATCH',
-      path: projectPath(params.projectId, `/users/${params.userId}`),
+      path: projectPath(params.projectId, `/users/${encodeURIComponent(params.userId)}`),
       body: {
         name: params.name,
         email: params.email,
@@ -103,6 +107,7 @@ export class UsersResource {
         metadata: params.metadata,
         active: params.active,
       },
+      signal: params.signal,
     });
   }
 
@@ -119,7 +124,8 @@ export class UsersResource {
 
     return this.http.request<{ success: boolean; message: string; user: UserRecord }>({
       method: 'DELETE',
-      path: projectPath(params.projectId, `/users/${params.userId}`),
+      path: projectPath(params.projectId, `/users/${encodeURIComponent(params.userId)}`),
+      signal: params.signal,
     });
   }
 
@@ -134,8 +140,9 @@ export class UsersResource {
 
     return this.http.request<{ success: boolean; message: string }>({
       method: 'POST',
-      path: projectPath(params.projectId, `/users/${params.userId}/erase`),
+      path: projectPath(params.projectId, `/users/${encodeURIComponent(params.userId)}/erase`),
       body: { confirm: true },
+      signal: params.signal,
     });
   }
 }

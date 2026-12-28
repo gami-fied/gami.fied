@@ -20,6 +20,7 @@ export class AchievementsResource {
     const res = await this.http.request<AchievementRecord[] | { data: AchievementRecord[] }>({
       method: 'GET',
       path: projectPath(params.projectId, `/achievements`),
+      signal: params.signal,
     });
 
     return Array.isArray(res) ? res : res.data || [];
@@ -36,7 +37,8 @@ export class AchievementsResource {
 
     return this.http.request<AchievementRecord>({
       method: 'GET',
-      path: projectPath(params.projectId, `/achievements/${params.achievementId}`),
+      path: projectPath(params.projectId, `/achievements/${encodeURIComponent(params.achievementId)}`),
+      signal: params.signal,
     });
   }
 
@@ -44,11 +46,12 @@ export class AchievementsResource {
    * Get achievement metrics & summary analytics.
    * Calls GET /api/projects/:projectId/achievements/summary
    */
-  public async summary(params: { projectId?: string }): Promise<AchievementSummaryResponse> {
+  public async summary(params: { projectId?: string; signal?: AbortSignal }): Promise<AchievementSummaryResponse> {
 
     return this.http.request<AchievementSummaryResponse>({
       method: 'GET',
       path: projectPath(params.projectId, `/achievements/summary`),
+      signal: params.signal,
     });
   }
 
@@ -63,7 +66,8 @@ export class AchievementsResource {
 
     const res = await this.http.request<{ data: UserAchievementRecord[] }>({
       method: 'GET',
-      path: projectPath(params.projectId, `/users/${params.userId}/achievements`),
+      path: projectPath(params.projectId, `/users/${encodeURIComponent(params.userId)}/achievements`),
+      signal: params.signal,
     });
 
     return res.data;
@@ -77,6 +81,7 @@ export class AchievementsResource {
     projectId?: string;
     userId: string;
     achievementId: string;
+    signal?: AbortSignal;
   }): Promise<UserAchievementRecord> {
     if (!params.userId) {
       throw new Error('userId is required for gami.achievements.getForUser()');
@@ -87,7 +92,11 @@ export class AchievementsResource {
 
     return this.http.request<UserAchievementRecord>({
       method: 'GET',
-      path: projectPath(params.projectId, `/users/${params.userId}/achievements/${params.achievementId}`),
+      path: projectPath(
+        params.projectId,
+        `/users/${encodeURIComponent(params.userId)}/achievements/${encodeURIComponent(params.achievementId)}`
+      ),
+      signal: params.signal,
     });
   }
 }

@@ -3,12 +3,14 @@
  * The same first step in three ways. Tabs are plain buttons with a few lines of script, so the
  * code is in the page as HTML and readable even before JavaScript runs.
  */
+import { Check, Copy } from '@lucide/astro';
 import { Code } from 'astro:components';
 import { codeTheme } from '../../lib/code-theme';
 
 interface Tab {
   id: string;
   label: string;
+  filename: string;
   lang: 'ts' | 'bash' | 'tsx';
   code: string;
 }
@@ -17,6 +19,7 @@ const tabs: Tab[] = [
   {
     id: 'sdk',
     label: 'Node.js',
+    filename: 'track.ts',
     lang: 'ts',
     code: `import { Gami } from '@gami.fied/sdk';
 
@@ -32,6 +35,7 @@ await gami.events.track({
   {
     id: 'curl',
     label: 'cURL',
+    filename: 'events.sh',
     lang: 'bash',
     code: `curl -X POST https://gami.example.com/v1/events \\
   -H "x-api-key: $GAMI_API_KEY" \\
@@ -41,6 +45,7 @@ await gami.events.track({
   {
     id: 'react',
     label: 'React',
+    filename: 'Rewards.tsx',
     lang: 'tsx',
     code: `import { GamiProvider, LevelProgress, StreakCalendar, ToastHost } from '@gami.fied/react';
 import '@gami.fied/react/styles.css';
@@ -59,28 +64,52 @@ export function Rewards({ token }: { token: string }) {
 ---
 
 <div class="min-w-0 border border-zinc-800 bg-zinc-950" data-code-tabs>
-  <div class="relative flex border-b border-zinc-800" role="tablist" aria-label="Code samples">
-    {
-      tabs.map((tab, index) => (
-        <button
-          type="button"
-          role="tab"
-          id={`tab-${tab.id}`}
-          aria-controls={`panel-${tab.id}`}
-          aria-selected={index === 0 ? 'true' : 'false'}
-          tabindex={index === 0 ? 0 : -1}
-          class="relative px-4 py-3 text-xs font-semibold text-zinc-500 transition-colors hover:text-zinc-200 aria-selected:text-zinc-100 aria-selected:after:absolute aria-selected:after:inset-x-0 aria-selected:after:-bottom-px aria-selected:after:h-0.5 aria-selected:after:bg-brand-500"
-        >
-          {tab.label}
-        </button>
-      ))
-    }
-    <!-- Slides between tabs once the script runs; until then each tab draws its own underline. -->
-    <span class="tab-indicator pointer-events-none absolute -bottom-px left-0 hidden h-0.5 w-full origin-left bg-brand-500" aria-hidden="true" data-tab-indicator></span>
+  <div class="flex items-center justify-between gap-2 border-b border-zinc-800 bg-zinc-900/40 pr-3">
+    <div class="relative flex" role="tablist" aria-label="Code samples">
+      {
+        tabs.map((tab, index) => (
+          <button
+            type="button"
+            role="tab"
+            id={`tab-${tab.id}`}
+            aria-controls={`panel-${tab.id}`}
+            aria-selected={index === 0 ? 'true' : 'false'}
+            tabindex={index === 0 ? 0 : -1}
+            data-filename={tab.filename}
+            class="relative px-4 py-3 text-xs font-semibold text-zinc-500 transition-colors hover:text-zinc-200 aria-selected:text-zinc-100 aria-selected:after:absolute aria-selected:after:inset-x-0 aria-selected:after:-bottom-px aria-selected:after:h-0.5 aria-selected:after:bg-brand-500"
+          >
+            {tab.label}
+          </button>
+        ))
+      }
+      <!-- Slides between tabs once the script runs; until then each tab draws its own underline. -->
+      <span class="tab-indicator pointer-events-none absolute -bottom-px left-0 hidden h-0.5 w-full origin-left bg-brand-500" aria-hidden="true" data-tab-indicator></span>
+    </div>
+    <div class="flex items-center gap-3">
+      <span class="hidden font-mono text-[11px] text-zinc-500 sm:inline" data-tab-filename>{tabs[0]!.filename}</span>
+      <button
+        type="button"
+        data-copy-code
+        aria-label="Copy code sample"
+        class="inline-flex items-center gap-1.5 border border-zinc-800 bg-zinc-950 px-2.5 py-1 font-mono text-[11px] text-zinc-300 transition-colors hover:border-zinc-600 hover:text-zinc-100 data-[copied=true]:border-success-800/70 data-[copied=true]:text-success-400"
+      >
+        <Copy size={12} class="copy-icon" aria-hidden="true" />
+        <Check size={12} class="copied-icon hidden" aria-hidden="true" />
+        <span data-copy-label>Copy</span>
+      </button>
+      <span class="sr-only" aria-live="polite" data-copy-status></span>
+    </div>
   </div>
   {
     tabs.map((tab, index) => (
-      <div role="tabpanel" id={`panel-${tab.id}`} aria-labelledby={`tab-${tab.id}`} hidden={index !== 0} class="overflow-x-auto p-5 text-[13px] leading-relaxed [&_pre]:!bg-transparent">
+      <div
+        role="tabpanel"
+        id={`panel-${tab.id}`}
+        aria-labelledby={`tab-${tab.id}`}
+        hidden={index !== 0}
+        data-raw-code={tab.code}
+        class="overflow-x-auto p-5 text-[13px] leading-relaxed [&_pre]:!bg-transparent"
+      >
         <Code code={tab.code} lang={tab.lang} theme={codeTheme} />
       </div>
     ))
@@ -93,6 +122,12 @@ export function Rewards({ token }: { token: string }) {
   }
   [data-code-tabs][data-indicator] [data-tab-indicator] {
     display: block;
+  }
+  [data-copy-code][data-copied='true'] .copy-icon {
+    display: none;
+  }
+  [data-copy-code][data-copied='true'] .copied-icon {
+    display: inline-block;
   }
 </style>
 
@@ -108,6 +143,11 @@ export function Rewards({ token }: { token: string }) {
       root.dataset.ready = 'true';
       const tabs = [...root.querySelectorAll<HTMLButtonElement>('[role=tab]')];
       const indicator = root.querySelector<HTMLElement>('[data-tab-indicator]');
+      const filenameEl = root.querySelector<HTMLElement>('[data-tab-filename]');
+      const copyBtn = root.querySelector<HTMLButtonElement>('[data-copy-code]');
+      const copyLabel = root.querySelector<HTMLElement>('[data-copy-label]');
+      const copyStatus = root.querySelector<HTMLElement>('[data-copy-status]');
+
       // The underline slides with transforms only, sized against the whole tab bar.
       const moveIndicator = (tab: HTMLButtonElement, instant: boolean) => {
         if (!indicator) return;
@@ -126,6 +166,7 @@ export function Rewards({ token }: { token: string }) {
           if (panel) panel.hidden = !on;
           if (panel && on && !prefersReducedMotion()) animate(panel, { opacity: [0, 1] }, { duration: MOTION.quick, ease: MOTION.easeOut });
         }
+        if (filenameEl && next.dataset.filename) filenameEl.textContent = next.dataset.filename;
         moveIndicator(next, false);
         next.focus();
       };
@@ -133,17 +174,53 @@ export function Rewards({ token }: { token: string }) {
       moveIndicator(tabs.find((tab) => tab.getAttribute('aria-selected') === 'true') ?? tabs[0]!, true);
       // Removed when the page is swapped, so listeners never pile up across visits.
       const page = new AbortController();
-      document.addEventListener('astro:before-swap', () => page.abort(), { once: true });
+      let resetTimer: ReturnType<typeof setTimeout> | undefined;
+      document.addEventListener(
+        'astro:before-swap',
+        () => {
+          page.abort();
+          if (resetTimer) clearTimeout(resetTimer);
+        },
+        { once: true }
+      );
       window.addEventListener('resize', () => moveIndicator(tabs.find((tab) => tab.getAttribute('aria-selected') === 'true') ?? tabs[0]!, true), { signal: page.signal });
       tabs.forEach((tab, index) => {
-        tab.addEventListener('click', () => select(tab));
-        tab.addEventListener('keydown', (event) => {
-          const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-          if (!step) return;
-          event.preventDefault();
-          select(tabs[(index + step + tabs.length) % tabs.length]!);
-        });
+        tab.addEventListener('click', () => select(tab), { signal: page.signal });
+        tab.addEventListener(
+          'keydown',
+          (event) => {
+            const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+            if (!step) return;
+            event.preventDefault();
+            select(tabs[(index + step + tabs.length) % tabs.length]!);
+          },
+          { signal: page.signal }
+        );
       });
+
+      copyBtn?.addEventListener(
+        'click',
+        async () => {
+          const activePanel = root.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden])');
+          const text = activePanel?.dataset.rawCode ?? activePanel?.textContent ?? '';
+          if (!text) return;
+          try {
+            await navigator.clipboard.writeText(text);
+            copyBtn.dataset.copied = 'true';
+            if (copyLabel) copyLabel.textContent = 'Copied';
+            if (copyStatus) copyStatus.textContent = 'Code copied to clipboard';
+            if (resetTimer) clearTimeout(resetTimer);
+            resetTimer = setTimeout(() => {
+              delete copyBtn.dataset.copied;
+              if (copyLabel) copyLabel.textContent = 'Copy';
+              if (copyStatus) copyStatus.textContent = '';
+            }, 1800);
+          } catch {
+            // Clipboard unavailable (e.g. insecure context).
+          }
+        },
+        { signal: page.signal }
+      );
     });
   };
   setup();

@@ -19,6 +19,31 @@ import { createAuditLog } from '../audit-logs/index.js';
 import { requireProjectAccess } from '../authorization/index.js';
 import { ServerConfigService } from '../services/server-config.service.js';
 
+const RESERVED_CONFIG_KEYS = new Set([
+  'webhookUrl',
+  'encryptedWebhookUrl',
+  'encryptedToken',
+  'encryptedCredentials',
+  'encryptedSigningSecret',
+  'projectId',
+  'vapidPublicKey',
+]);
+
+function stripReservedConfigKeys(config?: Record<string, unknown>): Record<string, unknown> {
+  if (!config) return {};
+  const cleaned: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(config)) {
+    if (!RESERVED_CONFIG_KEYS.has(key)) {
+      cleaned[key] = value;
+    }
+  }
+  return cleaned;
+}
+
+function isPushProvider(provider: string): boolean {
+  return provider === 'fcm' || provider === 'apns' || provider === 'webpush';
+}
+
 const createIntegrationSchema = z.object({
   name: z.string().min(1).max(128),
   provider: z.string().min(1).max(64),
@@ -169,7 +194,8 @@ export async function integrationRoutes(fastify: FastifyInstance) {
       }
 
       const { name, provider, webhookUrl, signingSecret, credentials, sandbox, enabledEvents, config } = parseResult.data;
-      const isPush = provider === 'fcm' || provider === 'apns' || provider === 'webpush';
+      const normalizedProvider = provider.toLowerCase();
+      const isPush = isPushProvider(normalizedProvider);
 
       // Check global provider setting
       const integrationsConfig = await ServerConfigService.getIntegrationsConfig();
@@ -180,7 +206,7 @@ export async function integrationRoutes(fastify: FastifyInstance) {
         });
       }
 
-      if (provider === 'discord' && !integrationsConfig.allowDiscordIntegration) {
+      if (normalizedProvider === 'discord' && !integrationsConfig.allowDiscordIntegration) {
         return reply.status(403).send({
           error: 'Forbidden',
           message: 'Discord integration is globally disabled by platform administrator',
@@ -189,14 +215,14 @@ export async function integrationRoutes(fastify: FastifyInstance) {
 
       // Only providers this server can deliver to may be saved, and a bad address is caught now
       // instead of failing quietly on every delivery.
-      const implementation = registry.get(provider);
+      const implementation = registry.get(normalizedProvider);
       if (!implementation) {
         return reply.status(400).send({
           error: 'Bad Request',
           message: `"${provider}" is not a supported provider. Use one of: ${registry.listRegisteredTypes().join(', ')}.`,
         });
       }
-      if (!isPush && (provider !== 'discord' || webhookUrl)) {
+      if (!isPush) {
         if (!webhookUrl) {
           return reply.status(400).send({ error: 'Bad Request', message: 'A webhook URL is required.' });
         }
@@ -204,11 +230,11 @@ export async function integrationRoutes(fastify: FastifyInstance) {
         if (!accepted) {
           return reply.status(400).send({
             error: 'Bad Request',
-            message: `That doesn't look like a ${provider} webhook URL. Check you copied the whole address from ${provider}.`,
+            message: `That doesn't look like a ${normalizedProvider} webhook URL. Check you copied the whole address from ${normalizedProvider}.`,
           });
         }
         // Slack, Teams and Discord have fixed hosts. Only an arbitrary address needs the network check.
-        if (provider === 'http') {
+        if (normalizedProvider === 'http') {
           const checked = await validateWebhookUrl(webhookUrl);
           if (!checked.valid) {
             return reply.status(400).send({ error: 'Bad Request', message: checked.error ?? 'That address is not allowed.' });
@@ -218,7 +244,7 @@ export async function integrationRoutes(fastify: FastifyInstance) {
 
       const integrationId = `intg_${crypto.randomUUID()}`;
       const finalConfig: Record<string, unknown> = {
-        ...config,
+        ...stripReservedConfigKeys(config),
         enabledEvents: enabledEvents || [
           'xp_awarded',
           'achievement_unlocked',
@@ -228,15 +254,15 @@ export async function integrationRoutes(fastify: FastifyInstance) {
         customTemplates: {},
       };
 
-      if (webhookUrl) {
+      if (webhookUrl && !isPush) {
         finalConfig.encryptedWebhookUrl = encryptSecret(webhookUrl);
       }
-      if (signingSecret && provider === 'http') {
+      if (signingSecret && normalizedProvider === 'http') {
         finalConfig.encryptedSigningSecret = encryptSecret(signingSecret);
       }
       if (isPush) {
         let secret: string;
-        if (provider === 'webpush') {
+        if (normalizedProvider === 'webpush') {
           // A project needs one key pair for browsers. It is made here unless you bring your own.
           const given = (typeof credentials === 'object' && credentials !== null ? credentials : {}) as Partial<VapidKeys>;
           if (typeof given.subject !== 'string' || !/^(mailto:[^\s@]+@[^\s@]+|https:\/\/\S+)$/.test(given.subject)) {
@@ -263,9 +289,9 @@ export async function integrationRoutes(fastify: FastifyInstance) {
           return reply.status(400).send({
             error: 'Bad Request',
             message:
-              provider === 'webpush'
+              normalizedProvider === 'webpush'
                 ? 'Those web push keys could not be saved.'
-                : provider === 'fcm'
+                : normalizedProvider === 'fcm'
                 ? 'That is not a Firebase service account key. Download the JSON from Firebase project settings, Service accounts.'
                 : 'Those Apple credentials are not valid. Check the .p8 key, key ID, team ID and bundle ID.',
           });
@@ -277,7 +303,7 @@ export async function integrationRoutes(fastify: FastifyInstance) {
         .values({
           id: integrationId,
           projectId,
-          provider: provider.toLowerCase(),
+          provider: normalizedProvider,
           name,
           status: 'active',
           enabled: true,
@@ -338,7 +364,31 @@ export async function integrationRoutes(fastify: FastifyInstance) {
       };
 
       if (enabledEvents) updatedConfig.enabledEvents = enabledEvents;
-      if (webhookUrl) updatedConfig.encryptedWebhookUrl = encryptSecret(webhookUrl);
+      if (webhookUrl) {
+        const existingProvider = existing.provider.toLowerCase();
+        const implementation = registry.get(existingProvider);
+        if (!implementation || isPushProvider(existingProvider)) {
+          return reply.status(400).send({
+            error: 'Bad Request',
+            message: `Webhook URL cannot be updated for provider "${existingProvider}".`,
+          });
+        }
+        const accepted = await implementation.validateConfig({ webhookUrl });
+        if (!accepted) {
+          return reply.status(400).send({
+            error: 'Bad Request',
+            message: `That doesn't look like a ${existingProvider} webhook URL. Check you copied the whole address from ${existingProvider}.`,
+          });
+        }
+        if (existingProvider === 'http') {
+          const checked = await validateWebhookUrl(webhookUrl);
+          if (!checked.valid) {
+            return reply.status(400).send({ error: 'Bad Request', message: checked.error ?? 'That address is not allowed.' });
+          }
+        }
+        delete updatedConfig.webhookUrl;
+        updatedConfig.encryptedWebhookUrl = encryptSecret(webhookUrl);
+      }
 
       const [updated] = await db
         .update(integrations)

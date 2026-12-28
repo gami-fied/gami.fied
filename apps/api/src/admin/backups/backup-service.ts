@@ -40,7 +40,10 @@ export function backupTables(): SchemaTable[] {
   return schemaTables().filter((table) => !(table.name in BACKUP_EXCLUDED_TABLES));
 }
 
-const BACKUP_DIR = path.resolve(process.cwd(), process.env.BACKUP_STORAGE_PATH || 'storage/backups');
+const BACKUP_DIR = path.resolve(
+  process.env.INIT_CWD || process.cwd(),
+  process.env.BACKUP_STORAGE_PATH || 'storage/backups'
+);
 
 export function getBackupStorageDir(): string {
   if (!fs.existsSync(BACKUP_DIR)) {
@@ -301,10 +304,102 @@ export class PartialBackupError extends Error {
     super(
       `This backup was made by an older version and is missing ${missingTables.length} of the tables this server has ` +
         `(${missingTables.slice(0, 6).join(', ')}${missingTables.length > 6 ? ', ...' : ''}). ` +
-        'Restoring it deletes the data in those tables. To go ahead anyway, run `pnpm backup:restore --id <id> --partial`.'
+        'Restoring it deletes the data in those tables. To go ahead anyway, run `pnpm backup:restore --id <id> --partial` (or `--file <path> --partial`).'
     );
     this.name = 'PartialBackupError';
   }
+}
+
+interface ParsedBackupPayload {
+  manifest?: { backupId?: string };
+  tables: Record<string, Record<string, unknown>[] | undefined>;
+}
+
+function parseBackupFile(filePath: string, encrypted?: boolean): ParsedBackupPayload {
+  const rawBuffer = fs.readFileSync(filePath);
+  let jsonBuffer: Buffer;
+
+  if (encrypted === true) {
+    jsonBuffer = decryptBackup(rawBuffer);
+  } else if (encrypted === false) {
+    jsonBuffer = rawBuffer;
+  } else {
+    // Auto-detect plaintext JSON vs AES-256-GCM ciphertext when restoring directly from a file.
+    try {
+      const parsed = JSON.parse(rawBuffer.toString('utf-8')) as {
+        manifest?: { backupId?: string };
+        tables?: unknown;
+      };
+      if (!parsed?.tables || typeof parsed.tables !== 'object') {
+        throw new Error('Restoration aborted: the backup file holds no tables');
+      }
+      return {
+        manifest: parsed.manifest,
+        tables: parsed.tables as Record<string, Record<string, unknown>[] | undefined>,
+      };
+    } catch (jsonErr) {
+      if ((jsonErr as Error).message === 'Restoration aborted: the backup file holds no tables') {
+        throw jsonErr;
+      }
+      try {
+        jsonBuffer = decryptBackup(rawBuffer);
+      } catch (decryptErr) {
+        throw new Error(
+          `Backup file is neither valid JSON nor decryptable with the configured keys: ${(decryptErr as Error)?.message || decryptErr}`,
+          { cause: decryptErr }
+        );
+      }
+    }
+  }
+
+  const dumpPayload = JSON.parse(jsonBuffer.toString('utf-8')) as {
+    manifest?: { backupId?: string };
+    tables?: unknown;
+  };
+  if (!dumpPayload?.tables || typeof dumpPayload.tables !== 'object') {
+    throw new Error('Restoration aborted: the backup file holds no tables');
+  }
+  return {
+    manifest: dumpPayload.manifest,
+    tables: dumpPayload.tables as Record<string, Record<string, unknown>[] | undefined>,
+  };
+}
+
+async function applyBackupTables(
+  tables: SchemaTable[],
+  saved: Record<string, Record<string, unknown>[] | undefined>
+): Promise<number> {
+  let restoredRows = 0;
+  await db.transaction(async (tx) => {
+    for (const { name, table } of [...tables].reverse()) {
+      if (!APPEND_ONLY_TABLES.has(name)) await tx.delete(table);
+    }
+
+    for (const entry of tables) {
+      const rows = (saved[entry.name] ?? []).map((row) => reviveRow(entry, row));
+      const first = rows[0];
+      if (!first) continue;
+
+      const size = rowsPerInsert(first);
+      for (let i = 0; i < rows.length; i += size) {
+        const batch = rows.slice(i, i + size) as never[];
+        if (entry.name === 'auditLogs') {
+          // Deleting organizations and projects cleared these links on the rows that stayed.
+          await tx
+            .insert(auditLogs)
+            .values(batch)
+            .onConflictDoUpdate({
+              target: auditLogs.id,
+              set: { organizationId: sql`excluded.organization_id`, projectId: sql`excluded.project_id` },
+            });
+        } else {
+          await tx.insert(entry.table).values(batch);
+        }
+      }
+      restoredRows += rows.length;
+    }
+  });
+  return restoredRows;
 }
 
 export async function restorePlatformBackup(params: {
@@ -336,17 +431,7 @@ export async function restorePlatformBackup(params: {
   // 2. Decrypt and parse the file, and check what it holds, before anything is changed
   const sanitized = sanitizeFilename(record.filename);
   const targetPath = path.join(getBackupStorageDir(), sanitized);
-  let fileBuffer: Buffer = fs.readFileSync(targetPath);
-
-  if (record.encrypted) {
-    fileBuffer = decryptBackup(fileBuffer);
-  }
-
-  const dumpPayload = JSON.parse(fileBuffer.toString('utf-8')) as { tables?: unknown };
-  if (!dumpPayload?.tables || typeof dumpPayload.tables !== 'object') {
-    throw new Error('Restoration aborted: the backup file holds no tables');
-  }
-  const saved = dumpPayload.tables as Record<string, Record<string, unknown>[] | undefined>;
+  const { tables: saved } = parseBackupFile(targetPath, record.encrypted);
 
   const tables = backupTables();
   const missing = tables.filter((table) => !Array.isArray(saved[table.name])).map((table) => table.name);
@@ -368,37 +453,9 @@ export async function restorePlatformBackup(params: {
     .where(eq(platformBackups.id, params.backupId));
 
   // 5. Replace every table in one transaction: children are deleted first, parents inserted first
-  let restoredRows = 0;
+  let restoredRows: number;
   try {
-    await db.transaction(async (tx) => {
-      for (const { name, table } of [...tables].reverse()) {
-        if (!APPEND_ONLY_TABLES.has(name)) await tx.delete(table);
-      }
-
-      for (const entry of tables) {
-        const rows = (saved[entry.name] ?? []).map((row) => reviveRow(entry, row));
-        const first = rows[0];
-        if (!first) continue;
-
-        const size = rowsPerInsert(first);
-        for (let i = 0; i < rows.length; i += size) {
-          const batch = rows.slice(i, i + size) as never[];
-          if (entry.name === 'auditLogs') {
-            // Deleting organizations and projects cleared these links on the rows that stayed.
-            await tx
-              .insert(auditLogs)
-              .values(batch)
-              .onConflictDoUpdate({
-                target: auditLogs.id,
-                set: { organizationId: sql`excluded.organization_id`, projectId: sql`excluded.project_id` },
-              });
-          } else {
-            await tx.insert(entry.table).values(batch);
-          }
-        }
-        restoredRows += rows.length;
-      }
-    });
+    restoredRows = await applyBackupTables(tables, saved);
   } catch (err) {
     // The transaction rolled back, so the data is as it was and the backup can be tried again.
     await db
@@ -432,6 +489,94 @@ export async function restorePlatformBackup(params: {
   return {
     safetyBackupId: safetyBackup.id,
     restoredBackupId: params.backupId,
+    restoredTables: tables.length - missing.length,
+    restoredRows,
+  };
+}
+
+/**
+ * Restores a backup directly from a file path, even on a freshly migrated empty database that has
+ * no `platform_backups` catalog row yet. Intended for CLI / disaster recovery use only.
+ */
+export async function restorePlatformBackupFromFile(params: {
+  filePath: string;
+  actorId: string;
+  confirmRestore: boolean;
+  /** Restore a backup that does not hold every table, accepting that the missing ones end up empty. */
+  allowPartial?: boolean;
+  /** Create a pre-restore safety backup before replacing data. Defaults to true. */
+  createSafetyBackup?: boolean;
+  /** Optional expected SHA-256 checksum to verify before restoring. */
+  expectedChecksum?: string;
+  /** Override encryption auto-detection when known. */
+  encrypted?: boolean;
+}): Promise<{ safetyBackupId: string | null; restoredBackupId: string; restoredTables: number; restoredRows: number }> {
+  if (!params.confirmRestore) {
+    throw new Error('Restoration rejected: confirmRestore flag must be explicitly set to true');
+  }
+
+  const resolvedPath = path.resolve(params.filePath);
+  if (!fs.existsSync(resolvedPath) || !fs.statSync(resolvedPath).isFile()) {
+    throw new Error(`Backup file not found: ${resolvedPath}`);
+  }
+
+  if (params.expectedChecksum) {
+    const actualChecksum = computeFileChecksum(resolvedPath);
+    if (actualChecksum.toLowerCase() !== params.expectedChecksum.trim().toLowerCase()) {
+      throw new Error(
+        `Restoration aborted: SHA-256 checksum mismatch (expected ${params.expectedChecksum}, got ${actualChecksum})`
+      );
+    }
+  }
+
+  // Decrypt/parse and validate before changing anything in the database
+  const { manifest, tables: saved } = parseBackupFile(resolvedPath, params.encrypted);
+  const tables = backupTables();
+  const missing = tables.filter((table) => !Array.isArray(saved[table.name])).map((table) => table.name);
+  if (missing.length > 0 && !params.allowPartial) {
+    throw new PartialBackupError(missing);
+  }
+
+  const shouldCreateSafety = params.createSafetyBackup ?? true;
+  const safetyBackup = shouldCreateSafety
+    ? await createPlatformBackup({
+        actorId: params.actorId,
+        backupType: 'safety',
+        encrypt: true,
+      })
+    : null;
+
+  let restoredRows: number;
+  try {
+    restoredRows = await applyBackupTables(tables, saved);
+  } catch (err) {
+    throw new Error(`Restore failed and nothing was changed: ${(err as Error)?.message ?? 'unknown error'}`, {
+      cause: err,
+    });
+  }
+
+  const restoredBackupId = manifest?.backupId || path.basename(resolvedPath);
+
+  await createAuditLog(db, {
+    actorType: 'user',
+    actorId: params.actorId,
+    action: 'backup.restored',
+    severity: 'critical',
+    resourceType: 'platform_backup',
+    resourceId: restoredBackupId,
+    metadata: {
+      source: 'file',
+      filePath: resolvedPath,
+      safetyBackupId: safetyBackup?.id ?? null,
+      restoredBackupId,
+      restoredRows,
+      tablesMissingFromBackup: missing,
+    },
+  });
+
+  return {
+    safetyBackupId: safetyBackup?.id ?? null,
+    restoredBackupId,
     restoredTables: tables.length - missing.length,
     restoredRows,
   };

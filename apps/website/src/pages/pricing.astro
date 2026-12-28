@@ -98,47 +98,57 @@ const faq = [
     mainEntity: faq.map((item) => ({ '@type': 'Question', name: item.q, acceptedAnswer: { '@type': 'Answer', text: item.a } })),
   }}
 >
-  <Section eyebrow="Pricing" title="Free to run yourself. Hosted when you want it." intro="Community has the whole engine and always will. Cloud and Enterprise are on the way." center reveal={false} as="h1" class="pt-24">
+  <Section chapter="01" eyebrow="Pricing" title="Free to run yourself. Hosted when you want it." intro="Community has the whole engine and always will. Cloud and Enterprise are on the way." center reveal={false} as="h1" class="pt-16 sm:pt-20">
     <div class="grid gap-4 lg:grid-cols-3" data-reveal-group>
       {
-        plans.map((plan) => (
+        plans.map((plan, index) => (
           <div
             class:list={[
-              'relative flex flex-col border p-7',
+              'relative flex flex-col border',
               plan.highlight ? 'plan-recommended border-brand-500/60 bg-brand-500/5' : 'border-zinc-800 bg-zinc-900/30',
             ]}
           >
-            {plan.highlight && (
-              <span class="absolute -top-3 left-7 bg-brand-500 px-2 py-0.5 text-[11px] font-semibold text-on-accent">Available now</span>
+            {plan.highlight ? (
+              <div class="flex items-center justify-between border-b border-brand-500/30 bg-brand-500/10 px-7 py-2.5 font-mono text-[11px] font-medium text-brand-200">
+                <span class="text-brand-300">01 / AVAILABLE NOW</span>
+                <span class="text-zinc-200">OPEN SOURCE</span>
+              </div>
+            ) : (
+              <div class="flex items-center justify-between border-b border-zinc-800/80 bg-zinc-950/60 px-7 py-2.5 font-mono text-[11px] text-zinc-400">
+                <span>{String(index + 1).padStart(2, '0')} / PLANNED</span>
+                <span>{plan.name === 'Cloud' ? 'MANAGED' : 'ENTERPRISE'}</span>
+              </div>
             )}
-            <h2 class="text-lg font-semibold text-zinc-100">{plan.name}</h2>
-            <p class="mt-1 text-sm text-zinc-400">{plan.summary}</p>
-            <p class="mt-6 text-3xl font-bold tracking-tight text-zinc-50">{plan.price}</p>
-            <p class="mt-1 text-xs text-zinc-500">{plan.priceNote}</p>
-            <ul class="mt-6 flex-1 space-y-3 text-sm">
-              {plan.features.map((feature) => (
-                <li class="flex gap-2.5 text-zinc-300">
-                  <Check size={16} class="mt-0.5 shrink-0 text-brand-400" aria-hidden="true" />
-                  {feature}
-                </li>
-              ))}
-            </ul>
-            <div class="mt-8">
-              {plan.status === 'available' ? (
-                <Button href="/docs/" class="w-full" track={EVENTS.installStarted} trackSource="pricing">
-                  Install Community
-                </Button>
-              ) : SITE.waitlistEndpoint ? (
-                <WaitlistForm plan={plan.name} />
-              ) : SITE.waitlistUrl ? (
-                <Button href={SITE.waitlistUrl} variant="secondary" external class="w-full" track="waitlist_opened" trackSource={plan.name.toLowerCase()}>
-                  Join the waitlist
-                </Button>
-              ) : (
-                <Button href={SITE.github} variant="secondary" external class="w-full">
-                  Watch on GitHub for news
-                </Button>
-              )}
+            <div class="flex flex-1 flex-col p-7">
+              <h2 class="text-lg font-semibold text-zinc-100">{plan.name}</h2>
+              <p class="mt-1 text-sm text-zinc-400">{plan.summary}</p>
+              <p class="mt-6 text-3xl font-bold tracking-tight text-zinc-50">{plan.price}</p>
+              <p class="mt-1 font-mono text-xs text-zinc-500">{plan.priceNote}</p>
+              <ul class="mt-6 flex-1 space-y-3 text-sm">
+                {plan.features.map((feature) => (
+                  <li class="flex gap-2.5 text-zinc-300">
+                    <Check size={16} class="mt-0.5 shrink-0 text-brand-400" aria-hidden="true" />
+                    {feature}
+                  </li>
+                ))}
+              </ul>
+              <div class="mt-8">
+                {plan.status === 'available' ? (
+                  <Button href="/docs/" class="w-full" track={EVENTS.installStarted} trackSource="pricing">
+                    Install Community
+                  </Button>
+                ) : SITE.waitlistEndpoint ? (
+                  <WaitlistForm plan={plan.name} />
+                ) : SITE.waitlistUrl ? (
+                  <Button href={SITE.waitlistUrl} variant="secondary" external class="w-full" track="waitlist_opened" trackSource={plan.name.toLowerCase()}>
+                    Join the waitlist
+                  </Button>
+                ) : (
+                  <Button href={SITE.github} variant="secondary" external class="w-full">
+                    Watch on GitHub for news
+                  </Button>
+                )}
+              </div>
             </div>
           </div>
         ))
@@ -146,15 +156,15 @@ const faq = [
     </div>
   </Section>
 
-  <Section eyebrow="What it costs" title="Work out your own numbers" intro="Running it yourself costs a server and some of your time. Put in your own figures; nothing here is sent anywhere.">
+  <Section surface="subtle" eyebrow="What it costs" title="Work out your own numbers" intro="Running it yourself costs a server and some of your time. Put in your own figures; nothing here is sent anywhere.">
     <CostComparison />
   </Section>
 
-  <Section eyebrow="Questions" title="Frequently asked" class="pb-24">
+  <Section surface="bordered" eyebrow="Questions" title="Frequently asked" class="pb-24">
     <dl class="grid gap-x-12 gap-y-8 md:grid-cols-2">
       {
         faq.map((item) => (
-          <div>
+          <div class="border-t border-zinc-800/80 pt-6">
             <dt class="font-semibold text-zinc-100">{item.q}</dt>
             <dd class="mt-2 text-sm leading-relaxed text-zinc-400">{item.a}</dd>
           </div>

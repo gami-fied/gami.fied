@@ -9,23 +9,60 @@ import { scene, whenIdle, whileVisible } from '../lifecycle';
 import { loadGsap } from '../gsap';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+const DEFAULT_STATUS = 'Listening for events · Select a trigger above to inspect a rule';
+
+type TriggerKind = 'lesson' | 'order' | 'rank';
+
+const TRIGGER_META: Record<TriggerKind, { time: number; status: string }> = {
+  lesson: { time: 0, status: 'lesson_completed → Rule #1 matched → +50 XP awarded' },
+  order: { time: 1.9, status: 'order_paid → Rule #2 matched → Seven-day streak badge unlocked' },
+  rank: { time: 3.7, status: 'leaderboard_sync → Rule #3 matched → Weekly rank #5 → #3' },
+};
 
 scene('[data-engine-diagram]', async (figure, { reduced, signal }) => {
   const button = figure.querySelector<HTMLButtonElement>('[data-engine-toggle]');
+  const statusEl = figure.querySelector<HTMLElement>('[data-engine-status]');
+  const triggers = [...figure.querySelectorAll<HTMLButtonElement>('[data-engine-trigger]')];
+  let seekAndPlay: ((time: number) => void) | null = null;
+
+  const setActiveTrigger = (kind: TriggerKind | null) => {
+    for (const trigger of triggers) {
+      trigger.setAttribute('aria-pressed', String(trigger.dataset.engineTrigger === kind));
+    }
+    if (statusEl) {
+      statusEl.textContent = kind ? TRIGGER_META[kind].status : DEFAULT_STATUS;
+    }
+  };
+
+  for (const trigger of triggers) {
+    trigger.addEventListener(
+      'click',
+      () => {
+        const kind = trigger.dataset.engineTrigger as TriggerKind | undefined;
+        if (!kind || !(kind in TRIGGER_META)) return;
+        setActiveTrigger(kind);
+        seekAndPlay?.(TRIGGER_META[kind].time);
+      },
+      { signal }
+    );
+  }
+
   if (reduced) {
     button?.setAttribute('hidden', '');
-    return;
+    return () => {
+      setActiveTrigger(null);
+    };
   }
 
   // The still diagram is already there, so the animation can wait for the page to settle.
-  if (!(await whenIdle(signal))) return;
+  if (!(await whenIdle(signal))) return () => setActiveTrigger(null);
   const gsap = await loadGsap();
-  if (signal.aborted) return;
+  if (signal.aborted) return () => setActiveTrigger(null);
   const svg = figure.querySelector('svg')!;
   // Phones show the stacked version instead, so there is nothing here to animate.
   if (getComputedStyle(svg).display === 'none') {
     button?.setAttribute('hidden', '');
-    return;
+    return () => setActiveTrigger(null);
   }
   const part = <T extends SVGElement = SVGElement>(name: string) => svg.querySelector<T>(`[data-part="${name}"]`)!;
 
@@ -115,6 +152,14 @@ scene('[data-engine-diagram]', async (figure, { reduced, signal }) => {
     let pausedByReader = false;
     let visible = false;
     const sync = () => (visible && !pausedByReader ? timeline.play() : timeline.pause());
+    seekAndPlay = (time: number) => {
+      pausedByReader = false;
+      if (button) {
+        button.setAttribute('aria-pressed', 'false');
+        button.querySelector('[data-label]')!.textContent = 'Pause animation';
+      }
+      timeline.play(time);
+    };
     whileVisible(figure, signal, () => ((visible = true), sync()), () => ((visible = false), sync()));
     if (button) {
       button.hidden = false;
@@ -133,6 +178,7 @@ scene('[data-engine-diagram]', async (figure, { reduced, signal }) => {
 
   return () => {
     ctx.revert();
+    setActiveTrigger(null);
     dots.forEach((dot, i) => {
       dot.setAttribute('cx', still[i]![0] ?? '0');
       dot.setAttribute('cy', still[i]![1] ?? '0');

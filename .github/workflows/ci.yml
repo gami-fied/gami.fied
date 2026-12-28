@@ -77,6 +77,9 @@ jobs:
   smoke:
     name: Images work together
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
     env:
       COMPOSE_FILES: -f docker-compose.yml -f docker-compose.build.yml
       GAMI_VERSION: ci
@@ -93,37 +96,102 @@ jobs:
             # The page walk opens 150 pages from one address in a few minutes, far more than a person would.
             echo "RATE_LIMIT_IP_MAX=100000"
           } > .env
-      - run: docker compose $COMPOSE_FILES build
-      # A critical vulnerability that already has a fix fails the build, so it never reaches a release.
-      - name: Scan the api image
+      - name: Build images
+        id: build-images
+        run: docker compose $COMPOSE_FILES build
+      # High and critical vulnerabilities that already have a fix fail the build, so they never reach a release.
+      # First emit SARIF for all three images so reports are always uploaded before the gate fails.
+      - name: Scan the api image (SARIF)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ghcr.io/gami-fied/gami-api:ci
           # Vulnerabilities only. The secret scanner flags example values in the built pages, and
           # secrets in the repository are caught by GitHub's secret scanning instead.
           scanners: vuln
-          severity: CRITICAL
+          severity: HIGH,CRITICAL
           ignore-unfixed: true
-          exit-code: '1'
-      - name: Scan the worker image
+          format: sarif
+          limit-severities-for-sarif: true
+          output: trivy-api.sarif
+          exit-code: '0'
+      - name: Scan the worker image (SARIF)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ghcr.io/gami-fied/gami-worker:ci
-          # Vulnerabilities only. The secret scanner flags example values in the built pages, and
-          # secrets in the repository are caught by GitHub's secret scanning instead.
           scanners: vuln
-          severity: CRITICAL
+          severity: HIGH,CRITICAL
           ignore-unfixed: true
-          exit-code: '1'
-      - name: Scan the dashboard image
+          format: sarif
+          limit-severities-for-sarif: true
+          output: trivy-worker.sarif
+          exit-code: '0'
+      - name: Scan the dashboard image (SARIF)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ghcr.io/gami-fied/gami-dashboard:ci
-          # Vulnerabilities only. The secret scanner flags example values in the built pages, and
-          # secrets in the repository are caught by GitHub's secret scanning instead.
           scanners: vuln
-          severity: CRITICAL
+          severity: HIGH,CRITICAL
           ignore-unfixed: true
+          format: sarif
+          limit-severities-for-sarif: true
+          output: trivy-dashboard.sarif
+          exit-code: '0'
+      - name: Upload Trivy SARIF artifact
+        if: ${{ !cancelled() && steps.build-images.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-sarif
+          path: trivy-*.sarif
+          if-no-files-found: ignore
+          retention-days: 14
+      # Fork PRs receive a read-only GITHUB_TOKEN without security-events: write, so skip Code Scanning upload there.
+      - name: Upload api Trivy SARIF
+        if: ${{ !cancelled() && steps.build-images.outcome == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: trivy-api.sarif
+          category: trivy-api
+      - name: Upload worker Trivy SARIF
+        if: ${{ !cancelled() && steps.build-images.outcome == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: trivy-worker.sarif
+          category: trivy-worker
+      - name: Upload dashboard Trivy SARIF
+        if: ${{ !cancelled() && steps.build-images.outcome == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: trivy-dashboard.sarif
+          category: trivy-dashboard
+      - name: Scan the api image
+        if: ${{ !cancelled() && steps.build-images.outcome == 'success' }}
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ghcr.io/gami-fied/gami-api:ci
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          format: table
+          exit-code: '1'
+      - name: Scan the worker image
+        if: ${{ !cancelled() && steps.build-images.outcome == 'success' }}
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ghcr.io/gami-fied/gami-worker:ci
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          format: table
+          exit-code: '1'
+      - name: Scan the dashboard image
+        if: ${{ !cancelled() && steps.build-images.outcome == 'success' }}
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ghcr.io/gami-fied/gami-dashboard:ci
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          format: table
           exit-code: '1'
       - run: docker compose $COMPOSE_FILES up -d --no-build --wait --wait-timeout 180
       - run: node scripts/smoke-test.mjs

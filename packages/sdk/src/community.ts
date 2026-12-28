@@ -44,7 +44,7 @@ export interface ReferralSummary {
   pending: number;
 }
 
-type WithProject = { projectId?: string };
+type WithProject = { projectId?: string; signal?: AbortSignal };
 const user = (params: WithProject & { userId: string }, method: string) => {
   if (!params.userId) throw new Error(`userId is required for ${method}`);
   return encodeURIComponent(params.userId);
@@ -55,7 +55,7 @@ export class SegmentsResource {
   constructor(private readonly http: HttpClient) {}
 
   public async list(params: WithProject = {}) {
-    const res = await this.http.request<{ data: { id: string; key: string; name: string; description: string | null; filter: unknown }[] }>({ method: 'GET', path: projectPath(params.projectId, '/segments') });
+    const res = await this.http.request<{ data: { id: string; key: string; name: string; description: string | null; filter: unknown }[] }>({ method: 'GET', path: projectPath(params.projectId, '/segments'), signal: params.signal });
     return res.data ?? [];
   }
 
@@ -64,6 +64,7 @@ export class SegmentsResource {
     return this.http.request<{ count: number; sample: { id: string; externalId: string; name: string | null; totalXp: number }[] }>({
       method: 'GET',
       path: projectPath(params.projectId, `/segments/${encodeURIComponent(params.segment)}/members`),
+      signal: params.signal,
     });
   }
 }
@@ -73,13 +74,13 @@ export class LeaguesResource {
   constructor(private readonly http: HttpClient) {}
 
   public async list(params: WithProject = {}) {
-    const res = await this.http.request<{ data: { id: string; key: string; name: string; tiers: string[]; cadence: 'daily' | 'weekly' }[] }>({ method: 'GET', path: projectPath(params.projectId, '/leagues') });
+    const res = await this.http.request<{ data: { id: string; key: string; name: string; tiers: string[]; cadence: 'daily' | 'weekly' }[] }>({ method: 'GET', path: projectPath(params.projectId, '/leagues'), signal: params.signal });
     return res.data ?? [];
   }
 
   /** Where a user stands in each league this season. Empty until they earn XP this season. */
   public async forUser(params: WithProject & { userId: string }): Promise<UserLeagueRecord[]> {
-    const res = await this.http.request<{ data: UserLeagueRecord[] }>({ method: 'GET', path: projectPath(params.projectId, `/users/${user(params, 'gami.leagues.forUser()')}/leagues`) });
+    const res = await this.http.request<{ data: UserLeagueRecord[] }>({ method: 'GET', path: projectPath(params.projectId, `/users/${user(params, 'gami.leagues.forUser()')}/leagues`), signal: params.signal });
     return res.data ?? [];
   }
 }
@@ -92,27 +93,28 @@ export class SocialResource {
     const res = await this.http.request<{ data: { id: string; externalId: string; name: string | null; avatarUrl: string | null; totalXp: number }[] }>({
       method: 'GET',
       path: projectPath(params.projectId, `/users/${user(params, 'gami.social.friends()')}/friends`),
+      signal: params.signal,
     });
     return res.data ?? [];
   }
 
   /** Friendship goes both ways. Adding twice is harmless. */
   public async addFriend(params: WithProject & { userId: string; friendId: string }) {
-    return this.http.request<{ friends: true }>({ method: 'POST', path: projectPath(params.projectId, `/users/${user(params, 'gami.social.addFriend()')}/friends`), body: { friendId: params.friendId } });
+    return this.http.request<{ friends: true }>({ method: 'POST', path: projectPath(params.projectId, `/users/${user(params, 'gami.social.addFriend()')}/friends`), body: { friendId: params.friendId }, signal: params.signal });
   }
 
   public async removeFriend(params: WithProject & { userId: string; friendId: string }) {
-    return this.http.request<{ removed: true }>({ method: 'DELETE', path: projectPath(params.projectId, `/users/${user(params, 'gami.social.removeFriend()')}/friends/${encodeURIComponent(params.friendId)}`) });
+    return this.http.request<{ removed: true }>({ method: 'DELETE', path: projectPath(params.projectId, `/users/${user(params, 'gami.social.removeFriend()')}/friends/${encodeURIComponent(params.friendId)}`), signal: params.signal });
   }
 
   /** One kudos per pair per day, and at most 30 a day from one person. */
   public async giveKudos(params: WithProject & { userId: string; to: string; message?: string }) {
-    return this.http.request<{ id: string }>({ method: 'POST', path: projectPath(params.projectId, `/users/${user(params, 'gami.social.giveKudos()')}/kudos`), body: { to: params.to, message: params.message } });
+    return this.http.request<{ id: string }>({ method: 'POST', path: projectPath(params.projectId, `/users/${user(params, 'gami.social.giveKudos()')}/kudos`), body: { to: params.to, message: params.message }, signal: params.signal });
   }
 
   /** What the user and their friends did lately. */
   public async feed(params: WithProject & { userId: string; limit?: number }): Promise<FeedItemRecord[]> {
-    const res = await this.http.request<{ data: FeedItemRecord[] }>({ method: 'GET', path: projectPath(params.projectId, `/users/${user(params, 'gami.social.feed()')}/feed`), query: { limit: params.limit } });
+    const res = await this.http.request<{ data: FeedItemRecord[] }>({ method: 'GET', path: projectPath(params.projectId, `/users/${user(params, 'gami.social.feed()')}/feed`), query: { limit: params.limit }, signal: params.signal });
     return res.data ?? [];
   }
 }
@@ -123,7 +125,7 @@ export class ReferralsResource {
 
   /** A user's invite code, made the first time it is asked for, and how their invites went. */
   public get(params: WithProject & { userId: string }) {
-    return this.http.request<ReferralSummary>({ method: 'GET', path: projectPath(params.projectId, `/users/${user(params, 'gami.referrals.get()')}/referral`) });
+    return this.http.request<ReferralSummary>({ method: 'GET', path: projectPath(params.projectId, `/users/${user(params, 'gami.referrals.get()')}/referral`), signal: params.signal });
   }
 
   /**
@@ -135,6 +137,7 @@ export class ReferralsResource {
       method: 'POST',
       path: projectPath(params.projectId, `/users/${user(params, 'gami.referrals.claim()')}/referral`),
       body: { code: params.code },
+      signal: params.signal,
     });
   }
 }

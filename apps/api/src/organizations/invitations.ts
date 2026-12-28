@@ -6,12 +6,13 @@ import {
   member,
   organizations,
   projectMembers,
+  projects,
   users,
 } from '@gami/database';
 import { checkMemberPolicy } from './policy-checks.js';
 import { renderInvitationEmailTemplate } from '@gami/notifications';
 import { createHash, randomBytes, randomUUID } from 'crypto';
-import { and, eq, gte } from 'drizzle-orm';
+import { and, eq, gte, inArray } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { requireAuth, requireOrgRole, checkOrgSuspension } from '../authorization/index.js';
 import { createLogger } from '@gami/config';
@@ -39,6 +40,26 @@ export async function organizationInvitationsRoutes(fastify: FastifyInstance) {
 
     if (!['admin', 'member'].includes(role)) {
       return reply.status(400).send({ error: 'Bad Request', message: 'Invalid invitation role' });
+    }
+
+    if (projectIds !== undefined && !Array.isArray(projectIds)) {
+      return reply.status(400).send({ error: 'Bad Request', message: 'projectIds must be an array of project IDs' });
+    }
+    if (projectIds.some((id) => typeof id !== 'string' || !id.trim())) {
+      return reply.status(400).send({ error: 'Bad Request', message: 'projectIds must contain non-empty string IDs' });
+    }
+    const cleanProjectIds = Array.from(new Set(projectIds.map((id) => id.trim())));
+    if (cleanProjectIds.length > 0) {
+      const ownedProjects = await db
+        .select({ id: projects.id })
+        .from(projects)
+        .where(and(eq(projects.organizationId, organizationId), inArray(projects.id, cleanProjectIds)));
+      if (ownedProjects.length !== cleanProjectIds.length) {
+        return reply.status(400).send({
+          error: 'Bad Request',
+          message: 'One or more projectIds do not belong to this organization',
+        });
+      }
     }
 
     const cleanEmail = email.trim().toLowerCase();
@@ -94,7 +115,7 @@ export async function organizationInvitationsRoutes(fastify: FastifyInstance) {
         tokenHash,
         expiresAt,
         inviterId: authResult.session.user.id,
-        projectIds: Array.isArray(projectIds) ? projectIds : [],
+        projectIds: cleanProjectIds,
       })
       .returning();
 
@@ -424,15 +445,27 @@ export async function organizationInvitationsRoutes(fastify: FastifyInstance) {
         });
       }
 
-      // Attach initial project assignments if specified in invitation
-      const initialProjectIds = (inv.projectIds as string[]) || [];
-      if (initialProjectIds.length > 0) {
-        for (const prjId of initialProjectIds) {
+      // Attach initial project assignments if specified in invitation, re-verifying org ownership inside the transaction.
+      const rawProjectIds = Array.isArray(inv.projectIds) ? (inv.projectIds as unknown[]) : [];
+      const uniqueProjectIds = Array.from(
+        new Set(
+          rawProjectIds
+            .filter((id): id is string => typeof id === 'string')
+            .map((id) => id.trim())
+            .filter(Boolean)
+        )
+      );
+      if (uniqueProjectIds.length > 0) {
+        const verifiedProjects = await tx
+          .select({ id: projects.id })
+          .from(projects)
+          .where(and(eq(projects.organizationId, inv.organizationId), inArray(projects.id, uniqueProjectIds)));
+        for (const prj of verifiedProjects) {
           await tx
             .insert(projectMembers)
             .values({
-              id: `pm_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-              projectId: prjId,
+              id: `pm_${randomUUID()}`,
+              projectId: prj.id,
               userId: session.user.id,
               role: inv.role === 'admin' ? 'admin' : 'member',
             })

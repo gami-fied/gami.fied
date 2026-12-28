@@ -33,8 +33,21 @@ interface ParsedMessage {
 /** Splits a server-sent events body into messages as chunks arrive. */
 export function createEventParser(onMessage: (message: ParsedMessage) => void) {
   let buffer = '';
+  let endsWithCr = false;
   return (chunk: string) => {
-    buffer += chunk.replace(/\r\n/g, '\n');
+    if (!chunk) return;
+    let normalized = chunk;
+    if (endsWithCr) {
+      if (normalized.startsWith('\n')) {
+        normalized = normalized.slice(1);
+      }
+      endsWithCr = false;
+    }
+    normalized = normalized.replace(/\r\n/g, '\n');
+    if (normalized.endsWith('\r')) {
+      endsWithCr = true;
+    }
+    buffer += normalized.replace(/\r/g, '\n');
     let split: number;
     while ((split = buffer.indexOf('\n\n')) !== -1) {
       const block = buffer.slice(0, split);
@@ -90,6 +103,7 @@ export function connectLive(
           headers: lastId ? { 'Last-Event-ID': lastId } : {},
         });
         if (!response.ok || !response.body) {
+          await response.body?.cancel().catch(() => undefined);
           if (response.status === 401 && !refreshedAfter401 && options.onUnauthorized) {
             refreshedAfter401 = true;
             try {
@@ -115,10 +129,14 @@ export function connectLive(
         const parse = createEventParser(dispatch);
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
-        for (;;) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          parse(decoder.decode(value, { stream: true }));
+        try {
+          for (;;) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            parse(decoder.decode(value, { stream: true }));
+          }
+        } finally {
+          reader.releaseLock();
         }
       } catch (err) {
         if (controller.signal.aborted) return;
@@ -128,9 +146,27 @@ export function connectLive(
       if (controller.signal.aborted) return;
       handlers.onDisconnect?.(failure);
       attempt += 1;
-      await new Promise((resolve) => setTimeout(resolve, Math.min(30_000, 1000 * 2 ** Math.min(attempt, 5))));
+      await waitForBackoff(
+        Math.min(30_000, 1000 * 2 ** Math.min(attempt, 5)),
+        controller.signal
+      );
     }
   })();
 
   return { close: () => controller.abort() };
+}
+
+function waitForBackoff(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
 }

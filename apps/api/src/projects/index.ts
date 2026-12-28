@@ -1,4 +1,15 @@
-import { db, levels, member, projects, projectMembers, isUniqueViolation } from '@gami/database';
+import {
+  cosmetics,
+  db,
+  isUniqueViolation,
+  levels,
+  lootBoxes,
+  member,
+  projectMembers,
+  projects,
+  rewards,
+  seasonPasses,
+} from '@gami/database';
 import { getDefaultLevelDefinitions } from '@gami/progression';
 import { eq, inArray } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -251,7 +262,14 @@ export async function projectRoutes(fastify: FastifyInstance) {
         .send({ error: 'Forbidden', message: 'Insufficient role permissions' });
     }
 
-    await db.delete(projects).where(eq(projects.id, prjId));
+    await db.transaction(async (tx) => {
+      // These tables reference currencies.id with ON DELETE RESTRICT, so remove them before deleting the project.
+      await tx.delete(rewards).where(eq(rewards.projectId, prjId));
+      await tx.delete(lootBoxes).where(eq(lootBoxes.projectId, prjId));
+      await tx.delete(seasonPasses).where(eq(seasonPasses.projectId, prjId));
+      await tx.delete(cosmetics).where(eq(cosmetics.projectId, prjId));
+      await tx.delete(projects).where(eq(projects.id, prjId));
+    });
     return reply.send({ success: true, message: 'Project deleted' });
   });
 }

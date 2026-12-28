@@ -1,0 +1,138 @@
+---
+/**
+ * Interactive 12-column editorial feature explorer for the homepage.
+ * Selecting a pillar on the left swaps the live GSAP FeatureVisual and key capabilities on the right.
+ */
+import { ArrowRight } from '@lucide/astro';
+import { FEATURES } from '../../lib/features';
+import FeatureIcon from '../FeatureIcon.astro';
+import FeatureVisual from '../FeatureVisual.astro';
+import RichText from '../RichText.astro';
+---
+
+<div class="border border-zinc-800 bg-zinc-950 lg:grid lg:grid-cols-12" data-feature-showcase>
+  <!-- Left 5 cols: interactive numbered selector -->
+  <div
+    class="divide-y divide-zinc-800 border-b border-zinc-800 lg:col-span-5 lg:border-b-0 lg:border-r"
+    role="tablist"
+    aria-label="Gami.Fied feature areas"
+    aria-orientation="vertical"
+  >
+    {
+      FEATURES.map((feature, index) => (
+        <button
+          type="button"
+          role="tab"
+          id={`fs-tab-${feature.slug}`}
+          aria-controls={`fs-panel-${feature.slug}`}
+          aria-selected={index === 0 ? 'true' : 'false'}
+          tabindex={index === 0 ? 0 : -1}
+          class="group flex w-full items-start gap-4 border-l-4 border-l-transparent px-5 py-4 text-left transition-colors hover:bg-zinc-900/50 aria-selected:border-l-brand-500 aria-selected:bg-zinc-900/80 sm:px-6 sm:py-5"
+        >
+          <span class="mt-0.5 font-mono text-xs text-zinc-500 group-aria-selected:text-brand-400">
+            {String(index + 1).padStart(2, '0')}
+          </span>
+          <span class="min-w-0 flex-1">
+            <span class="flex items-center justify-between gap-2">
+              <span class="text-base font-semibold text-zinc-200 group-aria-selected:text-zinc-50">{feature.name}</span>
+              <span class="text-zinc-500 transition-colors group-aria-selected:text-brand-400" aria-hidden="true">
+                <FeatureIcon slug={feature.slug} size={16} />
+              </span>
+            </span>
+            <span class="mt-1 block text-xs leading-relaxed text-zinc-400">{feature.tagline}</span>
+          </span>
+        </button>
+      ))
+    }
+  </div>
+
+  <!-- Right 7 cols: active visual & capability breakdown -->
+  <div class="bg-zinc-950 p-6 sm:p-8 lg:col-span-7">
+    {
+      FEATURES.map((feature, index) => (
+        <div
+          role="tabpanel"
+          id={`fs-panel-${feature.slug}`}
+          aria-labelledby={`fs-tab-${feature.slug}`}
+          hidden={index !== 0}
+          class="space-y-6"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800/80 pb-4">
+            <span class="font-mono text-xs uppercase tracking-[0.14em] text-brand-400">
+              MODULE {String(index + 1).padStart(2, '0')} / {feature.name}
+            </span>
+            <a
+              href={`/features/${feature.slug}/`}
+              class="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-zinc-200 transition-colors hover:text-brand-300"
+            >
+              Explore {feature.name.toLowerCase()}
+              <ArrowRight size={13} aria-hidden="true" />
+            </a>
+          </div>
+
+          <FeatureVisual slug={feature.slug} />
+
+          <ul class="divide-y divide-zinc-800/80 border border-zinc-800/80 bg-zinc-900/20">
+            {
+              feature.capabilities.slice(0, 3).map((cap) => (
+                <li class="px-4 py-3.5">
+                  <p class="text-sm font-semibold text-zinc-100">{cap.title}</p>
+                  <p class="mt-1 text-xs leading-relaxed text-zinc-400">
+                    <RichText text={cap.text} />
+                  </p>
+                </li>
+              ))
+            }
+          </ul>
+        </div>
+      ))
+    }
+  </div>
+</div>
+
+<script>
+  import { animate } from 'motion/mini';
+  import { prefersReducedMotion } from '../../motion/lifecycle';
+  import { MOTION } from '../../motion/tokens';
+
+  const setupShowcase = () => {
+    document.querySelectorAll<HTMLElement>('[data-feature-showcase]').forEach((root) => {
+      if (root.dataset.ready) return;
+      root.dataset.ready = 'true';
+
+      const tabs = [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+      const page = new AbortController();
+      document.addEventListener('astro:before-swap', () => page.abort(), { once: true });
+
+      const select = (next: HTMLButtonElement, moveFocus: boolean) => {
+        for (const tab of tabs) {
+          const active = tab === next;
+          tab.setAttribute('aria-selected', String(active));
+          tab.tabIndex = active ? 0 : -1;
+          const panel = root.querySelector<HTMLElement>(`#${tab.getAttribute('aria-controls')}`);
+          if (panel) panel.hidden = !active;
+          if (panel && active && !prefersReducedMotion()) {
+            animate(panel, { opacity: [0, 1], transform: ['translateY(8px)', 'none'] }, { duration: MOTION.quick, ease: MOTION.easeOut });
+          }
+        }
+        if (moveFocus) next.focus();
+      };
+
+      tabs.forEach((tab, index) => {
+        tab.addEventListener('click', () => select(tab, false), { signal: page.signal });
+        tab.addEventListener(
+          'keydown',
+          (event) => {
+            const step = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 0;
+            if (!step) return;
+            event.preventDefault();
+            select(tabs[(index + step + tabs.length) % tabs.length]!, true);
+          },
+          { signal: page.signal }
+        );
+      });
+    });
+  };
+  setupShowcase();
+  document.addEventListener('astro:page-load', setupShowcase);
+</script>

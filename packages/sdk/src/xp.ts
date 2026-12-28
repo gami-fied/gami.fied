@@ -23,7 +23,8 @@ export class XpResource {
 
     return this.http.request<XpBalanceResponse>({
       method: 'GET',
-      path: projectPath(params.projectId, `/users/${params.userId}/xp`),
+      path: projectPath(params.projectId, `/users/${encodeURIComponent(params.userId)}/xp`),
+      signal: params.signal,
     });
   }
 
@@ -38,11 +39,12 @@ export class XpResource {
 
     return this.http.request<XpLedgerResponse>({
       method: 'GET',
-      path: projectPath(params.projectId, `/users/${params.userId}/xp/ledger`),
+      path: projectPath(params.projectId, `/users/${encodeURIComponent(params.userId)}/xp/ledger`),
       query: {
         page: params.page ?? 1,
         limit: params.limit ?? 20,
       },
+      signal: params.signal,
     });
   }
 
@@ -50,11 +52,12 @@ export class XpResource {
    * Get project XP summary & top user metrics.
    * Calls GET /api/projects/:projectId/xp/summary
    */
-  public async getSummary(params: { projectId?: string }): Promise<XpSummaryResponse> {
+  public async getSummary(params: { projectId?: string; signal?: AbortSignal }): Promise<XpSummaryResponse> {
 
     return this.http.request<XpSummaryResponse>({
       method: 'GET',
       path: projectPath(params.projectId, `/xp/summary`),
+      signal: params.signal,
     });
   }
 
@@ -82,7 +85,7 @@ export class XpResource {
 
     return this.http.request<XpLedgerEntry>({
       method: 'POST',
-      path: projectPath(params.projectId, `/users/${params.userId}/xp/adjust`),
+      path: projectPath(params.projectId, `/users/${encodeURIComponent(params.userId)}/xp/adjust`),
       body: {
         amount: params.amount,
         reason: params.reason,
@@ -90,6 +93,7 @@ export class XpResource {
         idempotencyKey,
       },
       idempotencyKey,
+      signal: params.signal,
     });
   }
 }

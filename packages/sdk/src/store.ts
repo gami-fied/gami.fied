@@ -38,6 +38,7 @@ export interface RedeemParams {
   projectId?: string;
   /** Makes a retry safe: the same key never buys twice. */
   idempotencyKey?: string;
+  signal?: AbortSignal;
 }
 
 /** Points balances and the reward store, from your server. Needs the `wallets:read` and `rewards:*` scopes. */
@@ -48,8 +49,12 @@ export class StoreResource {
    * Lists the rewards, enabled or not, with stock and cost.
    * Calls GET /v1/rewards
    */
-  public async rewards(params: { projectId?: string } = {}): Promise<StoreRewardRecord[]> {
-    const res = await this.http.request<{ data: StoreRewardRecord[] }>({ method: 'GET', path: projectPath(params.projectId, '/rewards') });
+  public async rewards(params: { projectId?: string; signal?: AbortSignal } = {}): Promise<StoreRewardRecord[]> {
+    const res = await this.http.request<{ data: StoreRewardRecord[] }>({
+      method: 'GET',
+      path: projectPath(params.projectId, '/rewards'),
+      signal: params.signal,
+    });
     return res.data ?? [];
   }
 
@@ -57,11 +62,12 @@ export class StoreResource {
    * A user's balance in each currency. Expired points are not counted.
    * Calls GET /v1/users/:userId/wallets
    */
-  public async wallets(params: { userId: string; projectId?: string }): Promise<WalletRecord[]> {
+  public async wallets(params: { userId: string; projectId?: string; signal?: AbortSignal }): Promise<WalletRecord[]> {
     if (!params.userId) throw new Error('userId is required for gami.store.wallets()');
     const res = await this.http.request<{ data: WalletRecord[] }>({
       method: 'GET',
       path: projectPath(params.projectId, `/users/${encodeURIComponent(params.userId)}/wallets`),
+      signal: params.signal,
     });
     return res.data ?? [];
   }
@@ -78,6 +84,8 @@ export class StoreResource {
       method: 'POST',
       path: projectPath(params.projectId, `/users/${encodeURIComponent(params.userId)}/rewards/${encodeURIComponent(params.rewardKey)}/redeem`),
       body: { idempotencyKey: params.idempotencyKey },
+      idempotencyKey: params.idempotencyKey,
+      signal: params.signal,
     });
   }
 }

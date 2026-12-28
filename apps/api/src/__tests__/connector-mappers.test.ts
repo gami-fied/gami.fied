@@ -1,6 +1,12 @@
 import crypto from 'crypto';
 import { describe, expect, it } from 'vitest';
-import { eventName, mapConnectorPayload, verifyConnectorRequest } from '../connectors/mappers.js';
+import {
+  ConnectorPayloadError,
+  eventName,
+  mapConnectorPayload,
+  MAX_CONNECTOR_BATCH_SIZE,
+  verifyConnectorRequest,
+} from '../connectors/mappers.js';
 
 describe('connector signatures', () => {
   const body = JSON.stringify({ hello: 'world' });
@@ -73,5 +79,39 @@ describe('connector payloads', () => {
     expect(mapConnectorPayload('github', {}, { 'x-github-event': 'ping' }).skipped).toBe(1);
     const push = mapConnectorPayload('github', { sender: { login: 'octo' }, commits: [{}, {}] }, { 'x-github-event': 'push' }).items[0];
     expect(push).toMatchObject({ type: 'github.push', payload: { commits: 2 } });
+  });
+
+  it('rejects oversized Segment/RudderStack batches and per-event payloads', () => {
+    const overBatch = {
+      batch: Array.from({ length: MAX_CONNECTOR_BATCH_SIZE + 1 }, (_, i) => ({
+        type: 'track',
+        event: 'Ping',
+        userId: 'u1',
+        messageId: `m_${i}`,
+      })),
+    };
+    expect(() => mapConnectorPayload('segment', overBatch, {}, {})).toThrowError(ConnectorPayloadError);
+    try {
+      mapConnectorPayload('segment', overBatch, {}, {});
+    } catch (err) {
+      expect(err).toBeInstanceOf(ConnectorPayloadError);
+      expect((err as ConnectorPayloadError).code).toBe('BATCH_TOO_LARGE');
+      expect((err as ConnectorPayloadError).statusCode).toBe(400);
+    }
+
+    const overEvent = {
+      type: 'track',
+      event: 'BigEvent',
+      userId: 'u1',
+      properties: { data: 'a'.repeat(70_000) },
+    };
+    try {
+      mapConnectorPayload('rudderstack', overEvent, {}, {});
+      expect.unreachable('should throw PAYLOAD_TOO_LARGE');
+    } catch (err) {
+      expect(err).toBeInstanceOf(ConnectorPayloadError);
+      expect((err as ConnectorPayloadError).code).toBe('PAYLOAD_TOO_LARGE');
+      expect((err as ConnectorPayloadError).statusCode).toBe(413);
+    }
   });
 });

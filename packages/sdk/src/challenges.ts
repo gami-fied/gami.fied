@@ -20,6 +20,7 @@ export class ChallengesResource {
     return this.http.request<ChallengeRecord[]>({
       method: 'GET',
       path: projectPath(params.projectId, `/challenges`),
+      signal: params.signal,
     });
   }
 
@@ -34,7 +35,8 @@ export class ChallengesResource {
 
     return this.http.request<ChallengeRecord>({
       method: 'GET',
-      path: projectPath(params.projectId, `/challenges/${params.challengeId}`),
+      path: projectPath(params.projectId, `/challenges/${encodeURIComponent(params.challengeId)}`),
+      signal: params.signal,
     });
   }
 
@@ -42,11 +44,12 @@ export class ChallengesResource {
    * Get project challenge summary metrics.
    * Calls GET /api/projects/:projectId/challenges/summary
    */
-  public async summary(params: { projectId?: string }): Promise<ChallengeSummaryResponse> {
+  public async summary(params: { projectId?: string; signal?: AbortSignal }): Promise<ChallengeSummaryResponse> {
 
     return this.http.request<ChallengeSummaryResponse>({
       method: 'GET',
       path: projectPath(params.projectId, `/challenges/summary`),
+      signal: params.signal,
     });
   }
 
@@ -63,7 +66,8 @@ export class ChallengesResource {
 
     return this.http.request<UserChallengeProgressRecord[]>({
       method: 'GET',
-      path: projectPath(params.projectId, `/users/${params.userId}/challenges`),
+      path: projectPath(params.projectId, `/users/${encodeURIComponent(params.userId)}/challenges`),
+      signal: params.signal,
     });
   }
 
@@ -75,6 +79,7 @@ export class ChallengesResource {
     projectId?: string;
     userId: string;
     challengeId: string;
+    signal?: AbortSignal;
   }): Promise<UserChallengeProgressRecord> {
     if (!params.userId) {
       throw new Error('userId is required for gami.challenges.getForUser()');
@@ -85,7 +90,11 @@ export class ChallengesResource {
 
     return this.http.request<UserChallengeProgressRecord>({
       method: 'GET',
-      path: projectPath(params.projectId, `/users/${params.userId}/challenges/${params.challengeId}`),
+      path: projectPath(
+        params.projectId,
+        `/users/${encodeURIComponent(params.userId)}/challenges/${encodeURIComponent(params.challengeId)}`
+      ),
+      signal: params.signal,
     });
   }
 }

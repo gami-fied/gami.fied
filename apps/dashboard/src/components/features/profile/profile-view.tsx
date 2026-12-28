@@ -50,8 +50,14 @@ export function ProfileView() {
   const [profile, setProfile] = useState<UserProfileData | null>(null);
   const [name, setName] = useState('');
   const [image, setImage] = useState('');
-  const [password, setPassword] = useState('');
   const [subscribedToSystemEmails, setSubscribedToSystemEmails] = useState(true);
+
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -92,14 +98,12 @@ export function ProfileView() {
           name,
           image: image || null,
           subscribedToSystemEmails,
-          password: password || undefined,
         }),
       });
 
       if (res.ok) {
         const data = await res.json();
         setSuccessMsg(data.message || 'Profile updated successfully');
-        setPassword('');
         fetchProfile();
       } else {
         const err = await res.json();
@@ -109,6 +113,38 @@ export function ProfileView() {
       setError('Network error saving profile settings');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordError(null);
+    setPasswordSuccess(null);
+
+    if (newPassword !== confirmNewPassword) {
+      setPasswordError('New passwords do not match.');
+      return;
+    }
+
+    setChangingPassword(true);
+    try {
+      const result = await authClient.changePassword({
+        currentPassword,
+        newPassword,
+        revokeOtherSessions: true,
+      });
+      if (result.error) {
+        setPasswordError(result.error.message || 'Could not update password');
+      } else {
+        setPasswordSuccess('Password updated successfully. Other active sessions have been signed out.');
+        setCurrentPassword('');
+        setNewPassword('');
+        setConfirmNewPassword('');
+      }
+    } catch {
+      setPasswordError('Network error updating password');
+    } finally {
+      setChangingPassword(false);
     }
   };
 
@@ -181,7 +217,7 @@ export function ProfileView() {
                 Personal Profile Credentials
               </CardTitle>
               <CardDescription>
-                Update your display name, avatar, and security password.
+                Update your display name and avatar.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -223,7 +259,7 @@ export function ProfileView() {
                   </div>
                 </div>
 
-                <div>
+                <div className="sm:col-span-2">
                   <label
                     htmlFor="profile-view-avatar-image-url"
                     className="block text-xs text-zinc-400 font-bold mb-1"
@@ -236,22 +272,6 @@ export function ProfileView() {
                     placeholder="https://example.com/avatar.png"
                     value={image}
                     onChange={(e) => setImage(e.target.value)}
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="profile-view-new-password-optional"
-                    className="block text-xs text-zinc-400 font-bold mb-1"
-                  >
-                    New Password (Optional)
-                  </label>
-                  <Input
-                    id="profile-view-new-password-optional"
-                    type="password"
-                    placeholder="Leave blank to keep unchanged"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
                   />
                 </div>
               </div>
@@ -305,6 +325,95 @@ export function ProfileView() {
           </Button>
         </div>
       </form>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-sm font-bold text-zinc-100 flex items-center gap-2">
+            <Lock className="w-4 h-4 text-brand-400" />
+            Change Password
+          </CardTitle>
+          <CardDescription>
+            Confirm your current password to set a new password. Other active sessions will be signed out.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleChangePassword} className="space-y-4">
+            {passwordError && (
+              <div className="p-3 bg-danger-950/40 border border-danger-800 text-danger-300 text-xs flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-danger-400 shrink-0" />
+                <span>{passwordError}</span>
+              </div>
+            )}
+            {passwordSuccess && (
+              <div className="p-3 bg-success-950/40 border border-success-800 text-success-300 text-xs flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-success-400 shrink-0" />
+                <span>{passwordSuccess}</span>
+              </div>
+            )}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label
+                  htmlFor="profile-current-password"
+                  className="block text-xs text-zinc-400 font-bold mb-1"
+                >
+                  Current Password *
+                </label>
+                <Input
+                  id="profile-current-password"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="profile-new-password"
+                  className="block text-xs text-zinc-400 font-bold mb-1"
+                >
+                  New Password *
+                </label>
+                <Input
+                  id="profile-new-password"
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  minLength={6}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="profile-confirm-new-password"
+                  className="block text-xs text-zinc-400 font-bold mb-1"
+                >
+                  Confirm New Password *
+                </label>
+                <Input
+                  id="profile-confirm-new-password"
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  minLength={6}
+                  value={confirmNewPassword}
+                  onChange={(e) => setConfirmNewPassword(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <Button
+                type="submit"
+                variant="orange"
+                disabled={changingPassword || !currentPassword || !newPassword || !confirmNewPassword}
+              >
+                {changingPassword ? 'Updating Password...' : 'Update Password'}
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

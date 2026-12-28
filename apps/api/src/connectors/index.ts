@@ -9,7 +9,7 @@ import { requireProjectAccess } from '../authorization/index.js';
 import { featureDisabledBody } from '../authorization/features.js';
 import { checkPolicyRateLimit, checkRateLimit } from '../middleware/rate-limiter.js';
 import { ingestEvents } from '../services/event-ingestion.js';
-import { CONNECTOR_TYPES, mapConnectorPayload, verifyConnectorRequest, type ConnectorSettings, type ConnectorType } from './mappers.js';
+import { CONNECTOR_TYPES, ConnectorPayloadError, mapConnectorPayload, verifyConnectorRequest, type ConnectorSettings, type ConnectorType } from './mappers.js';
 
 const settingsSchema = z
   .object({
@@ -130,6 +130,22 @@ export async function connectorRoutes(fastify: FastifyInstance) {
       const [connector] = await db.select().from(connectors).where(eq(connectors.id, request.params.connectorId));
       if (!connector || !connector.enabled) return reply.status(404).send({ code: 'NOT_FOUND', message: 'Unknown connector' });
 
+      const raw = typeof request.body === 'string' ? request.body : '';
+      let secret: string;
+      try {
+        secret = decryptSecret(connector.secretEncrypted);
+      } catch {
+        return reply.status(500).send({ code: 'SECRET_UNREADABLE', message: 'The connector secret could not be read. Save it again.' });
+      }
+      // Verify the signature before touching org policy or charging project event quotas.
+      if (!verifyConnectorRequest(connector.type, secret, raw, request.headers)) {
+        const errorMsg = 'A request had a missing or wrong signature';
+        if (connector.lastError !== errorMsg) {
+          await db.update(connectors).set({ lastError: errorMsg }).where(eq(connectors.id, connector.id));
+        }
+        return reply.status(401).send({ code: 'BAD_SIGNATURE', message: 'The request signature does not match' });
+      }
+
       // The same gate as POST /v1/events: an active organization, the feature switched on, and both event limits.
       const [owner] = await db
         .select({ organizationId: organizations.id, status: organizations.status })
@@ -138,21 +154,6 @@ export async function connectorRoutes(fastify: FastifyInstance) {
         .where(eq(projects.id, connector.projectId));
       if (!owner || owner.status === 'suspended') return reply.status(403).send({ code: 'FORBIDDEN', message: 'Organization account is suspended' });
       if (!(await featuresFor(owner.organizationId)).connectors) return reply.status(403).send(featureDisabledBody('connectors'));
-      const policy = await policyFor(owner.organizationId);
-      if (!(await checkPolicyRateLimit(request, reply, connector.projectId, policy.eventsPerMinute))) return reply;
-      if (!(await checkRateLimit(request, reply, connector.projectId))) return reply;
-
-      const raw = typeof request.body === 'string' ? request.body : '';
-      let secret: string;
-      try {
-        secret = decryptSecret(connector.secretEncrypted);
-      } catch {
-        return reply.status(500).send({ code: 'SECRET_UNREADABLE', message: 'The connector secret could not be read. Save it again.' });
-      }
-      if (!verifyConnectorRequest(connector.type, secret, raw, request.headers)) {
-        await db.update(connectors).set({ lastError: 'A request had a missing or wrong signature' }).where(eq(connectors.id, connector.id));
-        return reply.status(401).send({ code: 'BAD_SIGNATURE', message: 'The request signature does not match' });
-      }
 
       let body: unknown;
       try {
@@ -163,7 +164,21 @@ export async function connectorRoutes(fastify: FastifyInstance) {
         return reply.status(400).send({ code: 'BAD_JSON', message: 'The body is not valid JSON' });
       }
 
-      const { items, skipped } = mapConnectorPayload(connector.type, body, request.headers, connector.settings as ConnectorSettings);
+      let mapped: ReturnType<typeof mapConnectorPayload>;
+      try {
+        mapped = mapConnectorPayload(connector.type, body, request.headers, connector.settings as ConnectorSettings);
+      } catch (err) {
+        if (err instanceof ConnectorPayloadError) {
+          return reply.status(err.statusCode).send({ code: err.code, message: err.message });
+        }
+        throw err;
+      }
+
+      const { items, skipped } = mapped;
+      const weight = Math.max(1, items.length);
+      const policy = await policyFor(owner.organizationId);
+      if (!(await checkPolicyRateLimit(request, reply, connector.projectId, policy.eventsPerMinute, weight))) return reply;
+      if (!(await checkRateLimit(request, reply, connector.projectId, weight))) return reply;
       // Profiles first, then every event of the batch in one transaction.
       for (const item of items) {
         if (item.kind === 'identify') await identify(connector.projectId, item.userId, item.name, item.email, item.traits);

@@ -1,3 +1,31 @@
+export const UNMATCHED_ROUTE = '__unmatched__';
+export const OVERFLOW_ROUTE = '__other__';
+export const MAX_HTTP_ROUTE_KEYS = 200;
+
+const STANDARD_HTTP_METHODS = new Set([
+  'GET',
+  'HEAD',
+  'POST',
+  'PUT',
+  'PATCH',
+  'DELETE',
+  'OPTIONS',
+]);
+const OVERFLOW_METHOD = 'OTHER';
+const OVERFLOW_KEY = `${OVERFLOW_METHOD} ${OVERFLOW_ROUTE}`;
+
+export function normalizeMetricMethod(method: string): string {
+  const upper = method.trim().toUpperCase();
+  return STANDARD_HTTP_METHODS.has(upper) ? upper : OVERFLOW_METHOD;
+}
+
+export function normalizeMetricRoute(route: string): string {
+  if (!route) return UNMATCHED_ROUTE;
+  const cut = route.search(/[?#]/);
+  const path = cut === -1 ? route : route.slice(0, cut);
+  return path || UNMATCHED_ROUTE;
+}
+
 export interface ProcessMetricsData {
   eventsIngestedTotal: number;
   eventsProcessedTotal: number;
@@ -72,18 +100,35 @@ class ProcessMetricsCollector {
     }
 
     // Low-cardinality route key formatting (e.g. GET /api/projects/:projectId/events)
-    const routeKey = `${method.toUpperCase()} ${route}`;
-    if (!this.data.httpRouteStats[routeKey]) {
+    const safeMethod = normalizeMetricMethod(method);
+    const safeRoute = normalizeMetricRoute(route);
+    let routeKey =
+      safeRoute === OVERFLOW_ROUTE ? OVERFLOW_KEY : `${safeMethod} ${safeRoute}`;
+
+    if (!Object.hasOwn(this.data.httpRouteStats, routeKey)) {
+      const currentKeys = Object.keys(this.data.httpRouteStats).length;
+      const maxRegularKeys =
+        MAX_HTTP_ROUTE_KEYS - (Object.hasOwn(this.data.httpRouteStats, OVERFLOW_KEY) ? 0 : 1);
+      if (safeRoute !== UNMATCHED_ROUTE && currentKeys >= maxRegularKeys) {
+        routeKey = OVERFLOW_KEY;
+      }
+    }
+
+    if (!Object.hasOwn(this.data.httpRouteStats, routeKey)) {
       this.data.httpRouteStats[routeKey] = { requests: 0, errors: 0, totalDurationMs: 0 };
     }
-    const stat = this.data.httpRouteStats[routeKey];
+    const stat = this.data.httpRouteStats[routeKey]!;
     stat.requests++;
     if (status >= 400) stat.errors++;
     stat.totalDurationMs += durationMs;
   }
 
   public getSnapshot(): ProcessMetricsData {
-    return { ...this.data, httpRouteStats: { ...this.data.httpRouteStats } };
+    const httpRouteStats: ProcessMetricsData['httpRouteStats'] = {};
+    for (const [key, stat] of Object.entries(this.data.httpRouteStats)) {
+      httpRouteStats[key] = { ...stat };
+    }
+    return { ...this.data, httpRouteStats };
   }
 
   public reset() {

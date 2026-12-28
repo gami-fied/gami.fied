@@ -26,12 +26,13 @@ export class NotificationsResource {
 
     return this.http.request<ListNotificationsResponse>({
       method: 'GET',
-      path: `/api/projects/${params.projectId}/users/${params.userId}/notifications`,
+      path: `/api/projects/${encodeURIComponent(params.projectId)}/users/${encodeURIComponent(params.userId)}/notifications`,
       query: {
         page: params.page ?? 1,
         limit: params.limit ?? 20,
         unreadOnly: params.unreadOnly ? 'true' : undefined,
       },
+      signal: params.signal,
     });
   }
 
@@ -49,7 +50,8 @@ export class NotificationsResource {
 
     return this.http.request<UnreadCountResponse>({
       method: 'GET',
-      path: `/api/projects/${params.projectId}/users/${params.userId}/notifications/unread-count`,
+      path: `/api/projects/${encodeURIComponent(params.projectId)}/users/${encodeURIComponent(params.userId)}/notifications/unread-count`,
+      signal: params.signal,
     });
   }
 
@@ -70,7 +72,8 @@ export class NotificationsResource {
 
     return this.http.request<NotificationRecord>({
       method: 'PATCH',
-      path: `/api/projects/${params.projectId}/users/${params.userId}/notifications/${params.notificationId}/read`,
+      path: `/api/projects/${encodeURIComponent(params.projectId)}/users/${encodeURIComponent(params.userId)}/notifications/${encodeURIComponent(params.notificationId)}/read`,
+      signal: params.signal,
     });
   }
 
@@ -88,7 +91,8 @@ export class NotificationsResource {
 
     return this.http.request<{ count: number }>({
       method: 'POST',
-      path: `/api/projects/${params.projectId}/users/${params.userId}/notifications/read-all`,
+      path: `/api/projects/${encodeURIComponent(params.projectId)}/users/${encodeURIComponent(params.userId)}/notifications/read-all`,
+      signal: params.signal,
     });
   }
 
@@ -99,6 +103,7 @@ export class NotificationsResource {
   public async getPreferences(params: {
     projectId: string;
     userId: string;
+    signal?: AbortSignal;
   }): Promise<import('./types.js').NotificationPreferencesResponse> {
     if (!params.projectId) {
       throw new Error('projectId is required for gami.notifications.getPreferences()');
@@ -109,7 +114,8 @@ export class NotificationsResource {
 
     return this.http.request<import('./types.js').NotificationPreferencesResponse>({
       method: 'GET',
-      path: `/api/projects/${params.projectId}/users/${params.userId}/notification-preferences`,
+      path: `/api/projects/${encodeURIComponent(params.projectId)}/users/${encodeURIComponent(params.userId)}/notification-preferences`,
+      signal: params.signal,
     });
   }
 
@@ -129,8 +135,9 @@ export class NotificationsResource {
 
     return this.http.request<import('./types.js').NotificationPreferencesResponse>({
       method: 'PATCH',
-      path: `/api/projects/${params.projectId}/users/${params.userId}/notification-preferences`,
+      path: `/api/projects/${encodeURIComponent(params.projectId)}/users/${encodeURIComponent(params.userId)}/notification-preferences`,
       body: { preferences: params.preferences },
+      signal: params.signal,
     });
   }
 }

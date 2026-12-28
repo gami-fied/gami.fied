@@ -1,5 +1,11 @@
 import type { HttpClient } from './http.js';
-import type { EventIngestionResponse, TrackEventParams } from './types.js';
+import type {
+  BatchEventIngestionResponse,
+  EventIngestionResponse,
+  ReplayEventParams,
+  TrackBatchParams,
+  TrackEventParams,
+} from './types.js';
 
 export class EventsResource {
   constructor(private readonly http: HttpClient) {}
@@ -7,6 +13,7 @@ export class EventsResource {
   /**
    * Track a gamification event for a user or external user ID.
    * Emits POST /v1/events to the Gami event ingestion pipeline.
+   * Pass `wait: true` to send `?wait=true` and receive evaluated rewards once processed.
    *
    * @example
    * ```ts
@@ -38,8 +45,43 @@ export class EventsResource {
     return this.http.request<EventIngestionResponse>({
       method: 'POST',
       path: '/v1/events',
+      query: params.wait ? { wait: 'true' } : undefined,
       body: payloadBody,
       idempotencyKey: params.idempotencyKey,
+      signal: params.signal,
+    });
+  }
+
+  /**
+   * Track up to 100 gamification events in a single request.
+   * Emits POST /v1/events/batch. Each event succeeds or fails independently.
+   */
+  public async trackBatch(params: TrackBatchParams): Promise<BatchEventIngestionResponse> {
+    if (!Array.isArray(params.events) || params.events.length === 0) {
+      throw new Error('events must be a non-empty array for gami.events.trackBatch()');
+    }
+
+    const events = params.events.map((item, index) => {
+      if (!item.type) {
+        throw new Error(`type is required for event at index ${index} in gami.events.trackBatch()`);
+      }
+      const userId = item.userId || item.externalId;
+      const occurredAt =
+        item.occurredAt instanceof Date ? item.occurredAt.toISOString() : item.occurredAt;
+      return {
+        event: item.type,
+        user_id: userId,
+        payload: item.properties || {},
+        occurred_at: occurredAt,
+        idempotency_key: item.idempotencyKey,
+      };
+    });
+
+    return this.http.request<BatchEventIngestionResponse>({
+      method: 'POST',
+      path: '/v1/events/batch',
+      body: { events },
+      signal: params.signal,
     });
   }
 
@@ -66,6 +108,8 @@ export class EventsResource {
     properties?: Record<string, unknown>;
     occurredAt?: string | Date;
     idempotencyKey?: string;
+    wait?: boolean;
+    signal?: AbortSignal;
   }): Promise<EventIngestionResponse> {
     const eventName = params.event || params.type;
     if (!eventName) {
@@ -79,6 +123,8 @@ export class EventsResource {
       properties: params.payload || params.properties,
       occurredAt: params.occurredAt,
       idempotencyKey: params.idempotencyKey,
+      wait: params.wait,
+      signal: params.signal,
     });
   }
 
@@ -86,7 +132,7 @@ export class EventsResource {
    * Replay an event for evaluation (Owner/Admin).
    * Calls POST /api/projects/:projectId/events/:eventId/replay
    */
-  public async replay(params: { projectId: string; eventId: string }): Promise<{
+  public async replay(params: ReplayEventParams): Promise<{
     message: string;
     eventId: string;
     outboxId: string;
@@ -106,7 +152,8 @@ export class EventsResource {
       replayedAt: string;
     }>({
       method: 'POST',
-      path: `/api/projects/${params.projectId}/events/${params.eventId}/replay`,
+      path: `/api/projects/${encodeURIComponent(params.projectId)}/events/${encodeURIComponent(params.eventId)}/replay`,
+      signal: params.signal,
     });
   }
 }

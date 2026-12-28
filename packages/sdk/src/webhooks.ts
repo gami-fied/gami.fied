@@ -27,7 +27,8 @@ export class WebhooksResource {
 
     return this.http.request<WebhookEndpointRecord[]>({
       method: 'GET',
-      path: `/api/projects/${params.projectId}/webhooks`,
+      path: `/api/projects/${encodeURIComponent(params.projectId)}/webhooks`,
+      signal: params.signal,
     });
   }
 
@@ -45,7 +46,8 @@ export class WebhooksResource {
 
     return this.http.request<WebhookEndpointRecord>({
       method: 'GET',
-      path: `/api/projects/${params.projectId}/webhooks/${params.webhookId}`,
+      path: `/api/projects/${encodeURIComponent(params.projectId)}/webhooks/${encodeURIComponent(params.webhookId)}`,
+      signal: params.signal,
     });
   }
 
@@ -72,13 +74,14 @@ export class WebhooksResource {
 
     return this.http.request<WebhookEndpointRecord & { secret: string }>({
       method: 'POST',
-      path: `/api/projects/${params.projectId}/webhooks`,
+      path: `/api/projects/${encodeURIComponent(params.projectId)}/webhooks`,
       body: {
         name: params.name,
         url: params.url,
         description: params.description,
         events: params.events,
       },
+      signal: params.signal,
     });
   }
 
@@ -96,7 +99,7 @@ export class WebhooksResource {
 
     return this.http.request<WebhookEndpointRecord>({
       method: 'PATCH',
-      path: `/api/projects/${params.projectId}/webhooks/${params.webhookId}`,
+      path: `/api/projects/${encodeURIComponent(params.projectId)}/webhooks/${encodeURIComponent(params.webhookId)}`,
       body: {
         name: params.name,
         url: params.url,
@@ -104,6 +107,7 @@ export class WebhooksResource {
         active: params.active,
         events: params.events,
       },
+      signal: params.signal,
     });
   }
 
@@ -121,7 +125,8 @@ export class WebhooksResource {
 
     return this.http.request<{ success: boolean; message: string }>({
       method: 'DELETE',
-      path: `/api/projects/${params.projectId}/webhooks/${params.webhookId}`,
+      path: `/api/projects/${encodeURIComponent(params.projectId)}/webhooks/${encodeURIComponent(params.webhookId)}`,
+      signal: params.signal,
     });
   }
 
@@ -142,7 +147,8 @@ export class WebhooksResource {
 
     return this.http.request<{ id: string; secret: string; message: string }>({
       method: 'POST',
-      path: `/api/projects/${params.projectId}/webhooks/${params.webhookId}/rotate-secret`,
+      path: `/api/projects/${encodeURIComponent(params.projectId)}/webhooks/${encodeURIComponent(params.webhookId)}/rotate-secret`,
+      signal: params.signal,
     });
   }
 
@@ -162,7 +168,8 @@ export class WebhooksResource {
 
     return this.http.request<{ success: boolean; message: string; deliveriesQueued: number }>({
       method: 'POST',
-      path: `/api/projects/${params.projectId}/webhooks/${params.webhookId}/test`,
+      path: `/api/projects/${encodeURIComponent(params.projectId)}/webhooks/${encodeURIComponent(params.webhookId)}/test`,
+      signal: params.signal,
     });
   }
 
@@ -182,13 +189,14 @@ export class WebhooksResource {
 
     return this.http.request<WebhookDeliveryListResponse>({
       method: 'GET',
-      path: `/api/projects/${params.projectId}/webhooks/${params.webhookId}/deliveries`,
+      path: `/api/projects/${encodeURIComponent(params.projectId)}/webhooks/${encodeURIComponent(params.webhookId)}/deliveries`,
       query: {
         page: params.page ?? 1,
         limit: params.limit ?? 25,
         status: params.status,
         eventType: params.eventType,
       },
+      signal: params.signal,
     });
   }
 
@@ -211,7 +219,8 @@ export class WebhooksResource {
 
     return this.http.request<{ success: boolean; message: string; newDeliveryId: string }>({
       method: 'POST',
-      path: `/api/projects/${params.projectId}/webhooks/${params.webhookId}/deliveries/${params.deliveryId}/replay`,
+      path: `/api/projects/${encodeURIComponent(params.projectId)}/webhooks/${encodeURIComponent(params.webhookId)}/deliveries/${encodeURIComponent(params.deliveryId)}/replay`,
+      signal: params.signal,
     });
   }
 }

@@ -19,6 +19,7 @@ export class StreaksResource {
     const res = await this.http.request<{ data: StreakDefinitionRecord[] }>({
       method: 'GET',
       path: projectPath(params.projectId, '/streaks'),
+      signal: params.signal,
     });
     return res.data ?? [];
   }
@@ -35,6 +36,7 @@ export class StreaksResource {
     const res = await this.http.request<{ data: UserStreakRecord[] }>({
       method: 'GET',
       path: projectPath(params.projectId, `/users/${encodeURIComponent(params.userId)}/streaks`),
+      signal: params.signal,
     });
     return res.data ?? [];
   }
@@ -49,11 +51,13 @@ export class StreaksResource {
     const query = new URLSearchParams();
     if (params.streak) query.set('streak', params.streak);
     if (params.limit) query.set('limit', String(params.limit));
-    const suffix = query.size > 0 ? `?${query.toString()}` : '';
+    const queryString = query.toString();
+    const suffix = queryString.length > 0 ? `?${queryString}` : '';
 
     const res = await this.http.request<{ data: StreakChangeRecord[] }>({
       method: 'GET',
       path: projectPath(params.projectId, `/users/${encodeURIComponent(params.userId)}/streaks/history${suffix}`),
+      signal: params.signal,
     });
     return res.data ?? [];
   }

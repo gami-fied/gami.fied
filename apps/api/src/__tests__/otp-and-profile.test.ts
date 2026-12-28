@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { db, runMigrations, serverConfigs, users } from '@gami/database';
+import { account, db, runMigrations, serverConfigs, users } from '@gami/database';
 import { sendOtpEmailToUser } from '../auth/otp.js';
 import { eq } from 'drizzle-orm';
 import { buildServer } from '../index.js';
@@ -108,5 +108,39 @@ describe('Email OTP Verification & User Profile Subsystem Tests', () => {
     // Check user emailVerified is now true
     const [userRow] = await db.select().from(users).where(eq(users.email, testEmail));
     expect(userRow.emailVerified).toBe(true);
+  });
+
+  it('5. PUT /api/user/profile rejects password field and never stores plaintext passwords', async () => {
+    const [dbUser] = await db.select().from(users).where(eq(users.email, testEmail));
+    const [beforeAccount] = await db.select().from(account).where(eq(account.userId, dbUser!.id));
+    expect(beforeAccount?.password).toBeTruthy();
+
+    const res = await app.inject({
+      method: 'PUT',
+      url: '/api/user/profile',
+      headers: { cookie: cookieHeader },
+      payload: {
+        name: 'Should Not Overwrite Password',
+        password: 'NewPlainPassword123!',
+      },
+    });
+
+    expect(res.statusCode).toBe(400);
+    expect(res.json().code).toBe('USE_CHANGE_PASSWORD');
+
+    const [afterAccount] = await db.select().from(account).where(eq(account.userId, dbUser!.id));
+    expect(afterAccount?.password).toBe(beforeAccount?.password);
+    expect(afterAccount?.password).not.toBe('NewPlainPassword123!');
+
+    // Original password still works for sign-in
+    const signInRes = await app.inject({
+      method: 'POST',
+      url: '/api/auth/sign-in/email',
+      payload: {
+        email: testEmail,
+        password: 'TestPassword123!',
+      },
+    });
+    expect(signInRes.statusCode).toBe(200);
   });
 });

@@ -25,8 +25,9 @@ export class AuditLogsResource {
 
     return this.http.request<AuditLogsListResponse>({
       method: 'GET',
-      path: `/api/projects/${params.projectId}/audit-logs`,
+      path: `/api/projects/${encodeURIComponent(params.projectId)}/audit-logs`,
       query: queryParams,
+      signal: params.signal,
     });
   }
 }

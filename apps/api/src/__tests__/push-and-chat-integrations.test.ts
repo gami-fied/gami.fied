@@ -84,8 +84,70 @@ describe('chat and push integrations', () => {
     });
 
     it('refuses a generic webhook pointing at a private address', async () => {
-      const res = await connect({ provider: 'http', webhookUrl: 'https://127.0.0.1/hook' });
+      const res = await connect({ provider: 'http', webhookUrl: 'https://10.0.0.1/hook' });
       expect(res.statusCode).toBe(400);
+    });
+
+    it('requires a valid Discord webhook URL on POST and strips reserved config keys', async () => {
+      expect((await connect({ provider: 'discord' })).statusCode).toBe(400);
+      expect(
+        (await connect({ provider: 'discord', webhookUrl: 'https://evil.example/api/webhooks/1/2' })).statusCode
+      ).toBe(400);
+
+      const created = await connect({
+        provider: 'discord',
+        webhookUrl: 'https://discord.com/api/webhooks/123456/legit',
+        config: {
+          webhookUrl: 'https://evil.example/smuggled',
+          encryptedWebhookUrl: 'smuggled_cipher',
+          encryptedCredentials: 'smuggled_creds',
+          projectId: 'prj_other',
+          channelName: 'general',
+        },
+      });
+      expect(created.statusCode).toBe(201);
+      const id = JSON.parse(created.payload).integration.id as string;
+      const { integrations } = await import('@gami/database');
+      const [row] = await db.select().from(integrations).where(eq(integrations.id, id));
+      const cfg = row!.config as Record<string, unknown>;
+      expect(cfg.webhookUrl).toBeUndefined();
+      expect(cfg.encryptedCredentials).toBeUndefined();
+      expect(cfg.projectId).toBeUndefined();
+      expect(cfg.channelName).toBe('general');
+      expect(typeof cfg.encryptedWebhookUrl).toBe('string');
+      expect(cfg.encryptedWebhookUrl).not.toBe('smuggled_cipher');
+    });
+
+    it('validates webhookUrl on PATCH for Discord, Slack, Teams, and private HTTP SSRF targets', async () => {
+      const discordCreated = await connect({
+        provider: 'discord',
+        webhookUrl: 'https://discord.com/api/webhooks/123456/initial',
+      });
+      expect(discordCreated.statusCode).toBe(201);
+      const discordId = JSON.parse(discordCreated.payload).integration.id as string;
+
+      const badDiscordPatch = await app.inject({
+        method: 'PATCH',
+        url: `${base}/integrations/${discordId}`,
+        headers: { cookie },
+        payload: { webhookUrl: 'https://evil.example/api/webhooks/1/2' },
+      });
+      expect(badDiscordPatch.statusCode).toBe(400);
+
+      const httpCreated = await connect({
+        provider: 'http',
+        webhookUrl: 'https://example.com/hooks/initial',
+      });
+      expect(httpCreated.statusCode).toBe(201);
+      const httpId = JSON.parse(httpCreated.payload).integration.id as string;
+
+      const ssrfPatch = await app.inject({
+        method: 'PATCH',
+        url: `${base}/integrations/${httpId}`,
+        headers: { cookie },
+        payload: { webhookUrl: 'https://10.0.0.1/internal' },
+      });
+      expect(ssrfPatch.statusCode).toBe(400);
     });
   });
 

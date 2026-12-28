@@ -72,7 +72,7 @@ import { bootstrapRoutes } from './organizations/bootstrap.js';
 import { projectRoutes } from './projects/index.js';
 import { ruleRoutes } from './rules/index.js';
 import { systemObservabilityRoutes } from './system/index.js';
-import { processMetrics } from './system/metrics-collector.js';
+import { UNMATCHED_ROUTE, processMetrics } from './system/metrics-collector.js';
 import { metricsRoutes } from './system/prometheus.js';
 import { integrationRoutes } from './integrations/index.js';
 import { userRoutes } from './users/index.js';
@@ -162,7 +162,7 @@ export async function buildServer() {
   fastify.addHook('onResponse', async (request, reply) => {
     const startTime = (request as unknown as { startTime?: number }).startTime || Date.now();
     const durationMs = Date.now() - startTime;
-    const route = request.routeOptions?.url || request.url;
+    const route = request.routeOptions?.url || UNMATCHED_ROUTE;
     processMetrics.recordHttpRequest(request.method, route, reply.statusCode, durationMs);
   });
 

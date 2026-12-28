@@ -2,6 +2,19 @@ import crypto from 'crypto';
 
 export type ConnectorType = 'segment' | 'rudderstack' | 'stripe' | 'github';
 export const CONNECTOR_TYPES: ConnectorType[] = ['segment', 'rudderstack', 'stripe', 'github'];
+export const MAX_CONNECTOR_BATCH_SIZE = 500;
+export const MAX_CONNECTOR_EVENT_PAYLOAD_BYTES = 64 * 1024;
+
+export class ConnectorPayloadError extends Error {
+  constructor(
+    public readonly code: 'BATCH_TOO_LARGE' | 'PAYLOAD_TOO_LARGE',
+    public readonly statusCode: 400 | 413,
+    message: string
+  ) {
+    super(message);
+    this.name = 'ConnectorPayloadError';
+  }
+}
 
 /** An event ready to ingest, or a user profile update from an `identify` call. */
 export type MappedItem =
@@ -89,7 +102,15 @@ function asDate(value: unknown): Date {
 
 /** Segment and RudderStack share one message format (track, identify, and batches of both). */
 function mapSegmentLike(source: 'segment' | 'rudderstack', body: unknown, settings: ConnectorSettings): MapResult {
-  const messages = Array.isArray((body as { batch?: unknown[] })?.batch) ? ((body as { batch: unknown[] }).batch) : [body];
+  const maybeBatch = (body as { batch?: unknown[] })?.batch;
+  if (Array.isArray(maybeBatch) && maybeBatch.length > MAX_CONNECTOR_BATCH_SIZE) {
+    throw new ConnectorPayloadError(
+      'BATCH_TOO_LARGE',
+      400,
+      `Batch cannot exceed ${MAX_CONNECTOR_BATCH_SIZE} items`
+    );
+  }
+  const messages = Array.isArray(maybeBatch) ? maybeBatch : [body];
   const items: MappedItem[] = [];
   let skipped = 0;
   for (const raw of messages) {
@@ -106,17 +127,24 @@ function mapSegmentLike(source: 'segment' | 'rudderstack', body: unknown, settin
         skipped += 1;
         continue;
       }
+      const payload = { ...((message['properties'] as Record<string, unknown>) ?? {}), source };
+      if (Buffer.byteLength(JSON.stringify(payload), 'utf8') > MAX_CONNECTOR_EVENT_PAYLOAD_BYTES) {
+        throw new ConnectorPayloadError('PAYLOAD_TOO_LARGE', 413, 'Event payload exceeds 64KB limit');
+      }
       const id = typeof message['messageId'] === 'string' ? (message['messageId'] as string) : crypto.createHash('sha256').update(JSON.stringify(message)).digest('hex');
       items.push({
         kind: 'event',
         type,
         userId,
-        payload: { ...((message['properties'] as Record<string, unknown>) ?? {}), source },
+        payload,
         occurredAt: asDate(message['timestamp'] ?? message['originalTimestamp']),
         idempotencyKey: `${source}:${id}`.slice(0, 255),
       });
     } else if (kind === 'identify') {
       const traits = (message['traits'] as Record<string, unknown>) ?? {};
+      if (Buffer.byteLength(JSON.stringify(traits), 'utf8') > MAX_CONNECTOR_EVENT_PAYLOAD_BYTES) {
+        throw new ConnectorPayloadError('PAYLOAD_TOO_LARGE', 413, 'Identify traits payload exceeds 64KB limit');
+      }
       const name = typeof traits['name'] === 'string' ? traits['name'] : [traits['firstName'], traits['lastName']].filter((part) => typeof part === 'string').join(' ') || null;
       items.push({ kind: 'identify', userId, name: name || null, email: typeof traits['email'] === 'string' ? traits['email'] : null, traits });
     } else {

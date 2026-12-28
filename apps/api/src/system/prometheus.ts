@@ -6,7 +6,7 @@ import { checkRedisHealth, getBullMQQueueMetrics, getWorkerHeartbeatStatus } fro
 import { sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { requirePlatformAdmin } from '../authorization/index.js';
-import { processMetrics } from './metrics-collector.js';
+import { normalizeMetricRoute, processMetrics } from './metrics-collector.js';
 
 /** Tables that hold work waiting to be delivered, and the name each one gets in metrics. */
 const QUEUES = [
@@ -154,7 +154,7 @@ export async function renderPrometheusMetrics(): Promise<string> {
   const http = processMetrics.getSnapshot().httpRouteStats;
   for (const [key, stat] of Object.entries(http)) {
     const [method = '', ...route] = key.split(' ');
-    const labels = { method, route: route.join(' ') };
+    const labels = { method, route: normalizeMetricRoute(route.join(' ')) };
     samples.push(
       { name: 'gami_http_requests_total', labels, value: stat.requests },
       { name: 'gami_http_request_errors_total', labels, value: stat.errors },

@@ -18,6 +18,7 @@ import { clearFeatureCache } from './features.js';
 import {
   achievements,
   challenges,
+  cosmetics,
   currencies,
   endUsers,
   eventOutbox,
@@ -27,6 +28,7 @@ import {
   kudos,
   leagues,
   levels,
+  lootBoxes,
   member,
   organizationPolicies,
   organizations,
@@ -36,6 +38,7 @@ import {
   referrals,
   rewards,
   rules,
+  seasonPasses,
   streakDefinitions,
   userStreaks,
   users,
@@ -202,8 +205,14 @@ export async function deleteExpiredDemos(now: Date = new Date(), limit = 50): Pr
   await db.transaction(async (tx) => {
     const owners = await tx.selectDistinct({ userId: member.userId }).from(member).where(inArray(member.organizationId, orgIds));
     const projectRows = await tx.select({ id: projects.id }).from(projects).where(inArray(projects.organizationId, orgIds));
-    // Rewards hold on to their currency, so they go first; the rest follows the organization.
-    if (projectRows.length) await tx.delete(rewards).where(inArray(rewards.projectId, projectRows.map((row) => row.id)));
+    // Rewards, loot boxes, season passes, and cosmetics reference currencies.id with ON DELETE RESTRICT, so they go first.
+    if (projectRows.length) {
+      const projectIds = projectRows.map((row) => row.id);
+      await tx.delete(rewards).where(inArray(rewards.projectId, projectIds));
+      await tx.delete(lootBoxes).where(inArray(lootBoxes.projectId, projectIds));
+      await tx.delete(seasonPasses).where(inArray(seasonPasses.projectId, projectIds));
+      await tx.delete(cosmetics).where(inArray(cosmetics.projectId, projectIds));
+    }
     await tx.delete(organizations).where(inArray(organizations.id, orgIds));
 
     const ownerIds = owners.map((row) => row.userId);

@@ -1,4 +1,4 @@
-import { account, db, users } from '@gami/database';
+import { db, users } from '@gami/database';
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -8,7 +8,6 @@ const updateProfileSchema = z.object({
   name: z.string().min(1, 'Name is required').optional(),
   image: z.string().url('Invalid image URL').optional().nullable(),
   subscribedToSystemEmails: z.boolean().optional(),
-  password: z.string().min(6, 'Password must be at least 6 characters').optional(),
 });
 
 export async function userProfileRoutes(fastify: FastifyInstance) {
@@ -47,6 +46,22 @@ export async function userProfileRoutes(fastify: FastifyInstance) {
     const authResult = await requireSession(request, reply);
     if (!authResult) return;
 
+    const rawBody = request.body as Record<string, unknown> | null | undefined;
+    if (
+      rawBody &&
+      typeof rawBody === 'object' &&
+      Object.hasOwn(rawBody, 'password') &&
+      rawBody.password !== undefined &&
+      rawBody.password !== null &&
+      rawBody.password !== ''
+    ) {
+      return reply.status(400).send({
+        error: 'Bad Request',
+        code: 'USE_CHANGE_PASSWORD',
+        message: 'Password cannot be updated via profile settings. Use /api/auth/change-password instead.',
+      });
+    }
+
     const parseResult = updateProfileSchema.safeParse(request.body);
     if (!parseResult.success) {
       const issueMsgs = parseResult.error.issues
@@ -59,7 +74,7 @@ export async function userProfileRoutes(fastify: FastifyInstance) {
       });
     }
 
-    const { name, image, subscribedToSystemEmails, password } = parseResult.data;
+    const { name, image, subscribedToSystemEmails } = parseResult.data;
 
     const updateFields: Record<string, unknown> = {
       updatedAt: new Date(),
@@ -75,17 +90,6 @@ export async function userProfileRoutes(fastify: FastifyInstance) {
       .update(users)
       .set(updateFields)
       .where(eq(users.id, authResult.user.id));
-
-    // Update password in account table if provided
-    if (password) {
-      await db
-        .update(account)
-        .set({
-          password,
-          updatedAt: new Date(),
-        })
-        .where(eq(account.userId, authResult.user.id));
-    }
 
     const [updatedUser] = await db
       .select()

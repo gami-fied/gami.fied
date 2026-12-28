@@ -1,6 +1,6 @@
 {
   "name": "gami-fied",
-  "version": "1.3.4",
+  "version": "1.3.5",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -32,12 +32,12 @@
     "db:migrate:dev": "pnpm --filter @gami/database db:migrate:dev",
     "db:seed": "pnpm --filter @gami/database db:seed",
     "admin:promote": "pnpm --filter @gami/database admin:promote",
-    "backup:create": "tsx scripts/backup-cli.ts create",
-    "backup:list": "tsx scripts/backup-cli.ts list",
-    "backup:verify": "tsx scripts/backup-cli.ts verify",
-    "backup:restore": "tsx scripts/backup-cli.ts restore",
-    "org:export": "tsx scripts/org-data-cli.ts export",
-    "org:import": "tsx scripts/org-data-cli.ts import"
+    "backup:create": "pnpm --filter @gami/api exec tsx ../../scripts/backup-cli.ts create",
+    "backup:list": "pnpm --filter @gami/api exec tsx ../../scripts/backup-cli.ts list",
+    "backup:verify": "pnpm --filter @gami/api exec tsx ../../scripts/backup-cli.ts verify",
+    "backup:restore": "pnpm --filter @gami/api exec tsx ../../scripts/backup-cli.ts restore",
+    "org:export": "pnpm --filter @gami/api exec tsx ../../scripts/org-data-cli.ts export",
+    "org:import": "pnpm --filter @gami/api exec tsx ../../scripts/org-data-cli.ts import"
   },
   "packageManager": "pnpm@11.18.0",
   "devDependencies": {

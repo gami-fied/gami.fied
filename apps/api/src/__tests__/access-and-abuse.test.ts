@@ -17,7 +17,7 @@ import { getRedisConnection } from '@gami/queue';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildServer } from '../index.js';
-import { countWithExpiry } from '../middleware/rate-limiter.js';
+import { countWithExpiry, extractSessionLimitKey } from '../middleware/rate-limiter.js';
 import { createApiKey } from '../services/api-key.service.js';
 
 describe('access, abuse and limits', () => {
@@ -197,6 +197,155 @@ describe('access, abuse and limits', () => {
       expect(statuses).toContain(429);
       await db.delete(organizations).where(eq(organizations.id, limitedOrg));
     }, 120_000);
+
+    it('verifies connector signature before charging project rate limits', async () => {
+      const limitedOrg = `org_siglim_${suffix}`;
+      const limitedProject = `prj_siglim_${suffix}`;
+      await db
+        .insert(organizations)
+        .values({ id: limitedOrg, name: 'SigLim', slug: `siglim-${suffix}` });
+      await db
+        .insert(projects)
+        .values({ id: limitedProject, organizationId: limitedOrg, name: 'Prod', slug: 'prod' });
+      await db
+        .insert(organizationPolicies)
+        .values({ id: `pol_siglim_${suffix}`, organizationId: limitedOrg, eventsPerMinute: 1 });
+      const { connectors } = await import('@gami/database');
+      const { encryptSecret } = await import('@gami/webhooks');
+      await db.insert(connectors).values({
+        id: `con_siglim_${suffix}`,
+        projectId: limitedProject,
+        type: 'segment',
+        name: 'SigLim',
+        secretEncrypted: encryptSecret('gcs_siglim_secret'),
+        settings: {},
+      });
+
+      // Flood invalid signatures: must return 401 without consuming the 1/min event budget.
+      for (let i = 0; i < 4; i++) {
+        const bad = await send(`con_siglim_${suffix}`, 'wrong_secret', `bad_${suffix}_${i}`);
+        expect(bad.statusCode).toBe(401);
+      }
+
+      const valid = await send(`con_siglim_${suffix}`, 'gcs_siglim_secret', `good_${suffix}`);
+      expect(valid.statusCode).toBe(202);
+      await db.delete(organizations).where(eq(organizations.id, limitedOrg));
+    }, 120_000);
+
+    it('weights Segment batches by item count and rejects oversized batches and payloads', async () => {
+      const batchOrg = `org_bat_${suffix}`;
+      const batchProject = `prj_bat_${suffix}`;
+      await db
+        .insert(organizations)
+        .values({ id: batchOrg, name: 'BatchLim', slug: `batlim-${suffix}` });
+      await db
+        .insert(projects)
+        .values({ id: batchProject, organizationId: batchOrg, name: 'Prod', slug: 'prod' });
+      await db
+        .insert(organizationPolicies)
+        .values({ id: `pol_bat_${suffix}`, organizationId: batchOrg, eventsPerMinute: 2 });
+      const { connectors } = await import('@gami/database');
+      const { encryptSecret } = await import('@gami/webhooks');
+      await db.insert(connectors).values({
+        id: `con_bat_${suffix}`,
+        projectId: batchProject,
+        type: 'segment',
+        name: 'BatchLim',
+        secretEncrypted: encryptSecret('gcs_bat_secret'),
+        settings: {},
+      });
+
+      const sendRaw = (payload: unknown) =>
+        app.inject({
+          method: 'POST',
+          url: `/v1/connectors/con_bat_${suffix}`,
+          payload: JSON.stringify(payload),
+          headers: { 'content-type': 'application/json', authorization: 'Bearer gcs_bat_secret' },
+        });
+
+      const tooMany = await sendRaw({
+        batch: Array.from({ length: 501 }, (_, i) => ({
+          type: 'track',
+          event: 'Ping',
+          userId: 'u1',
+          messageId: `ov_${i}`,
+        })),
+      });
+      expect(tooMany.statusCode).toBe(400);
+      expect(JSON.parse(tooMany.payload).code).toBe('BATCH_TOO_LARGE');
+
+      const tooBig = await sendRaw({
+        type: 'track',
+        event: 'Huge',
+        userId: 'u1',
+        messageId: 'huge_1',
+        properties: { blob: 'x'.repeat(70_000) },
+      });
+      expect(tooBig.statusCode).toBe(413);
+      expect(JSON.parse(tooBig.payload).code).toBe('PAYLOAD_TOO_LARGE');
+
+      const weighted = await sendRaw({
+        batch: [1, 2, 3].map((i) => ({
+          type: 'track',
+          event: 'Order Completed',
+          userId: 'u1',
+          messageId: `w_${suffix}_${i}`,
+        })),
+      });
+      expect(weighted.statusCode).toBe(429);
+      await db.delete(organizations).where(eq(organizations.id, batchOrg));
+    }, 120_000);
+  });
+
+  it('verifies Better Auth cookie signatures before isolating rate-limit buckets', async () => {
+    const validKey = extractSessionLimitKey({ headers: { cookie } } as never);
+    expect(validKey).toMatch(/^session:[a-f0-9]{16}$/);
+
+    // Tampered signature, unsigned token, and malformed encoding must return null.
+    const tamperedCookie = cookie.replace(/better-auth\.session_token=([^;]+)/, (_, val) => {
+      const flipped = val.startsWith('A') ? `B${val.slice(1)}` : `A${val.slice(1)}`;
+      return `better-auth.session_token=${flipped}`;
+    });
+    expect(extractSessionLimitKey({ headers: { cookie: tamperedCookie } } as never)).toBeNull();
+    expect(extractSessionLimitKey({ headers: { cookie: 'better-auth.session_token=unsigned_token' } } as never)).toBeNull();
+    expect(extractSessionLimitKey({ headers: { cookie: 'better-auth.session_token=%E0%A4%A' } } as never)).toBeNull();
+
+    const before = process.env['RATE_LIMIT_IP_MAX'];
+    process.env['RATE_LIMIT_IP_MAX'] = '2';
+    const redis = getRedisConnection();
+    const forgedIp = `10.12.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
+    try {
+      const existingSessionKeys = new Set(await redis.keys('ratelimit:session:*'));
+      const statuses: number[] = [];
+      for (let i = 0; i < 3; i++) {
+        const res = await app.inject({
+          method: 'GET',
+          url: '/api/user/profile',
+          remoteAddress: forgedIp,
+          headers: { cookie: `better-auth.session_token=forged_${randomUUID()}.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=` },
+        });
+        statuses.push(res.statusCode);
+      }
+      expect(statuses[2]).toBe(429);
+      const afterSessionKeys = await redis.keys('ratelimit:session:*');
+      expect(afterSessionKeys.filter((k) => !existingSessionKeys.has(k))).toHaveLength(0);
+
+      // Two distinct valid signed sessions from the same IP get independent buckets.
+      const signUp2 = await app.inject({
+        method: 'POST',
+        url: '/api/auth/sign-up/email',
+        payload: { email: `aa2_${randomUUID()}@example.com`, password: 'Password123!', name: 'AA2' },
+        remoteAddress: `10.13.${Math.floor(Math.random() * 250)}.1`,
+      });
+      const cookie2 = signUp2.headers['set-cookie'] as string;
+      const sharedIp = `10.14.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
+      expect((await app.inject({ method: 'GET', url: '/api/user/profile', remoteAddress: sharedIp, headers: { cookie } })).statusCode).toBe(200);
+      expect((await app.inject({ method: 'GET', url: '/api/user/profile', remoteAddress: sharedIp, headers: { cookie } })).statusCode).toBe(200);
+      expect((await app.inject({ method: 'GET', url: '/api/user/profile', remoteAddress: sharedIp, headers: { cookie: cookie2 } })).statusCode).toBe(200);
+    } finally {
+      if (before === undefined) delete process.env['RATE_LIMIT_IP_MAX'];
+      else process.env['RATE_LIMIT_IP_MAX'] = before;
+    }
   });
 
 

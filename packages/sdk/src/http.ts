@@ -27,7 +27,48 @@ export interface HttpRequestOptions {
 
 /** Paths for public resources, which use the key's project when no ID is given. */
 export function projectPath(projectId: string | undefined, path: string): string {
-  return projectId ? `/api/projects/${projectId}${path}` : `/v1${path}`;
+  return projectId ? `/api/projects/${encodeURIComponent(projectId)}${path}` : `/v1${path}`;
+}
+
+/**
+ * Node 18-compatible replacement for `AbortSignal.any(...)` with deterministic listener cleanup.
+ */
+function linkAbortSignals(
+  timeoutSignal: AbortSignal,
+  callerSignal?: AbortSignal
+): { signal: AbortSignal; cleanup: () => void } {
+  if (!callerSignal) {
+    return { signal: timeoutSignal, cleanup: () => undefined };
+  }
+
+  const combined = new AbortController();
+  const abortFrom = (source: AbortSignal) => {
+    if (!combined.signal.aborted) {
+      combined.abort(source.reason);
+    }
+  };
+
+  if (timeoutSignal.aborted) {
+    abortFrom(timeoutSignal);
+    return { signal: combined.signal, cleanup: () => undefined };
+  }
+  if (callerSignal.aborted) {
+    abortFrom(callerSignal);
+    return { signal: combined.signal, cleanup: () => undefined };
+  }
+
+  const onTimeoutAbort = () => abortFrom(timeoutSignal);
+  const onCallerAbort = () => abortFrom(callerSignal);
+  timeoutSignal.addEventListener('abort', onTimeoutAbort, { once: true });
+  callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+
+  return {
+    signal: combined.signal,
+    cleanup: () => {
+      timeoutSignal.removeEventListener('abort', onTimeoutAbort);
+      callerSignal.removeEventListener('abort', onCallerAbort);
+    },
+  };
 }
 
 export class HttpClient {
@@ -229,9 +270,10 @@ export class HttpClient {
 
       const timeoutController = new AbortController();
       const timeoutId = setTimeout(() => timeoutController.abort(), this.timeout);
-      const signal = options.signal
-        ? AbortSignal.any([timeoutController.signal, options.signal])
-        : timeoutController.signal;
+      const { signal, cleanup: cleanupSignals } = linkAbortSignals(
+        timeoutController.signal,
+        options.signal
+      );
 
       try {
         const response = await fetch(url, {
@@ -299,7 +341,7 @@ export class HttpClient {
           `HTTP request failed with status ${response.status}`;
         const cleanMsg = sanitizeMessage(rawMsg);
 
-        const details = nestedObj?.details || errorData.details;
+        const details = nestedObj?.details !== undefined ? nestedObj.details : errorData.details;
 
         // Map HTTP Status to Typed SDK Error Class
         let sdkError: GamiError;
@@ -333,20 +375,23 @@ export class HttpClient {
           const retrySecs = retryHeader ? parseInt(retryHeader, 10) : undefined;
           sdkError = new GamiRateLimitError(cleanMsg, {
             requestId,
-            details: errorData.details,
+            code: errorCode || 'TOO_MANY_REQUESTS',
+            details,
             retryAfterSeconds: isNaN(retrySecs!) ? undefined : retrySecs,
           });
         } else if (response.status >= 500) {
           sdkError = new GamiServerError(cleanMsg, {
             status: response.status,
             requestId,
-            details: errorData.details,
+            code: errorCode || 'INTERNAL_SERVER_ERROR',
+            details,
           });
         } else {
           sdkError = new GamiError(cleanMsg, {
             status: response.status,
             requestId,
-            details: errorData.details,
+            code: errorCode,
+            details,
           });
         }
 
@@ -401,6 +446,9 @@ export class HttpClient {
         }
 
         throw netError;
+      } finally {
+        clearTimeout(timeoutId);
+        cleanupSignals();
       }
     }
 

@@ -33,11 +33,24 @@ export interface GamiConfig {
   headers?: Record<string, string>;
 }
 
+export interface RequestOptions {
+  /** Optional AbortSignal to cancel the request (and any pending retries). */
+  signal?: AbortSignal;
+}
+
 // ---------------------------------------------------------------------------
 // Events API Types
 // ---------------------------------------------------------------------------
 
-export interface TrackEventParams {
+export interface EventRewards {
+  evaluated: boolean;
+  xpAwarded: number;
+  achievements: string[];
+  totalXp: number | null;
+  level: number | null;
+}
+
+export interface TrackEventParams extends RequestOptions {
   /** Optional. Without it, the API key decides the project. */
   projectId?: string;
   /** Target user ID (or use externalId if resolving external user) */
@@ -52,12 +65,36 @@ export interface TrackEventParams {
   occurredAt?: string | Date;
   /** Optional idempotency key for exact-once event ingestion */
   idempotencyKey?: string;
+  /** When true, sends ?wait=true so the API waits briefly for rule evaluation and returns rewards. */
+  wait?: boolean;
+}
+
+export type TrackBatchEventItem = Omit<TrackEventParams, 'projectId' | 'wait' | 'signal'>;
+
+export interface TrackBatchParams extends RequestOptions {
+  events: TrackBatchEventItem[];
+}
+
+export interface BatchEventResult {
+  index: number;
+  status: 'accepted' | 'rejected' | 'failed';
+  id?: string;
+  duplicate?: boolean;
+  code?: string;
+}
+
+export interface BatchEventIngestionResponse {
+  accepted: number;
+  rejected: number;
+  results: BatchEventResult[];
 }
 
 export interface EventIngestionResponse {
   id: string;
   status: 'accepted';
   duplicate: boolean;
+  /** Included when tracked with `wait: true`. */
+  rewards?: EventRewards;
 }
 
 // ---------------------------------------------------------------------------
@@ -77,7 +114,7 @@ export interface UserRecord {
   updatedAt: string;
 }
 
-export interface ListUsersParams {
+export interface ListUsersParams extends RequestOptions {
   /** Optional. Without it, the API key decides the project. */
   projectId?: string;
   page?: number;
@@ -85,19 +122,19 @@ export interface ListUsersParams {
   search?: string;
 }
 
-export interface GetUserParams {
+export interface GetUserParams extends RequestOptions {
   /** Optional. Without it, the API key decides the project. */
   projectId?: string;
   userId: string;
 }
 
-export interface GetUserByExternalIdParams {
+export interface GetUserByExternalIdParams extends RequestOptions {
   /** Optional. Without it, the API key decides the project. */
   projectId?: string;
   externalId: string;
 }
 
-export interface CreateUserParams {
+export interface CreateUserParams extends RequestOptions {
   /** Optional. Without it, the API key decides the project. */
   projectId?: string;
   externalId: string;
@@ -107,7 +144,7 @@ export interface CreateUserParams {
   metadata?: Record<string, unknown>;
 }
 
-export interface UpdateUserParams {
+export interface UpdateUserParams extends RequestOptions {
   /** Optional. Without it, the API key decides the project. */
   projectId?: string;
   userId: string;
@@ -118,7 +155,7 @@ export interface UpdateUserParams {
   active?: boolean;
 }
 
-export interface DeleteUserParams {
+export interface DeleteUserParams extends RequestOptions {
   /** Optional. Without it, the API key decides the project. */
   projectId?: string;
   userId: string;
@@ -135,7 +172,7 @@ export interface UserListResponse {
 // XP API Types
 // ---------------------------------------------------------------------------
 
-export interface GetXpParams {
+export interface GetXpParams extends RequestOptions {
   /** Optional. Without it, the API key decides the project. */
   projectId?: string;
   userId: string;
@@ -147,7 +184,7 @@ export interface XpBalanceResponse {
   totalXp: number;
 }
 
-export interface GetXpLedgerParams {
+export interface GetXpLedgerParams extends RequestOptions {
   /** Optional. Without it, the API key decides the project. */
   projectId?: string;
   userId: string;
@@ -178,7 +215,7 @@ export interface XpLedgerResponse {
   entries: XpLedgerEntry[];
 }
 
-export interface AdjustXpParams {
+export interface AdjustXpParams extends RequestOptions {
   /** Optional. Without it, the API key decides the project. */
   projectId?: string;
   userId: string;
@@ -205,12 +242,12 @@ export interface XpSummaryResponse {
 // Streaks API Types
 // ---------------------------------------------------------------------------
 
-export interface ListStreaksParams {
+export interface ListStreaksParams extends RequestOptions {
   /** Optional. Without it, the API key decides the project. */
   projectId?: string;
 }
 
-export interface ListUserStreaksParams {
+export interface ListUserStreaksParams extends RequestOptions {
   /** Optional. Without it, the API key decides the project. */
   projectId?: string;
   userId: string;
@@ -270,18 +307,18 @@ export interface StreakChangeRecord {
 // Achievements API Types
 // ---------------------------------------------------------------------------
 
-export interface ListAchievementsParams {
+export interface ListAchievementsParams extends RequestOptions {
   /** Optional. Without it, the API key decides the project. */
   projectId?: string;
 }
 
-export interface GetAchievementParams {
+export interface GetAchievementParams extends RequestOptions {
   /** Optional. Without it, the API key decides the project. */
   projectId?: string;
   achievementId: string;
 }
 
-export interface ListUserAchievementsParams {
+export interface ListUserAchievementsParams extends RequestOptions {
   /** Optional. Without it, the API key decides the project. */
   projectId?: string;
   userId: string;
@@ -322,12 +359,12 @@ export interface AchievementSummaryResponse {
 // Levels & Progression API Types
 // ---------------------------------------------------------------------------
 
-export interface ListLevelsParams {
+export interface ListLevelsParams extends RequestOptions {
   /** Optional. Without it, the API key decides the project. */
   projectId?: string;
 }
 
-export interface GetUserProgressParams {
+export interface GetUserProgressParams extends RequestOptions {
   /** Optional. Without it, the API key decides the project. */
   projectId?: string;
   userId: string;
@@ -347,7 +384,7 @@ export interface LevelRecord {
   updatedAt: string;
 }
 
-export interface CreateLevelParams {
+export interface CreateLevelParams extends RequestOptions {
   /** Optional. Without it, the API key decides the project. */
   projectId?: string;
   level: number;
@@ -358,7 +395,7 @@ export interface CreateLevelParams {
   enabled?: boolean;
 }
 
-export interface UpdateLevelParams {
+export interface UpdateLevelParams extends RequestOptions {
   /** Optional. Without it, the API key decides the project. */
   projectId?: string;
   levelId: string;
@@ -396,7 +433,7 @@ export interface LevelSummaryResponse {
 
 export type LeaderboardPeriod = 'all_time' | 'daily' | 'weekly' | 'monthly';
 
-export interface ListLeaderboardParams {
+export interface ListLeaderboardParams extends RequestOptions {
   /** Optional. Without it, the API key decides the project. */
   projectId?: string;
   period?: LeaderboardPeriod;
@@ -429,7 +466,7 @@ export interface ListLeaderboardResponse {
   entries: LeaderboardEntry[];
 }
 
-export interface GetUserRankParams {
+export interface GetUserRankParams extends RequestOptions {
   /** Optional. Without it, the API key decides the project. */
   projectId?: string;
   userId: string;
@@ -449,18 +486,18 @@ export interface UserRankResponse {
 // Challenges API Types
 // ---------------------------------------------------------------------------
 
-export interface ListChallengesParams {
+export interface ListChallengesParams extends RequestOptions {
   /** Optional. Without it, the API key decides the project. */
   projectId?: string;
 }
 
-export interface GetChallengeParams {
+export interface GetChallengeParams extends RequestOptions {
   /** Optional. Without it, the API key decides the project. */
   projectId?: string;
   challengeId: string;
 }
 
-export interface ListUserChallengesParams {
+export interface ListUserChallengesParams extends RequestOptions {
   /** Optional. Without it, the API key decides the project. */
   projectId?: string;
   userId: string;
@@ -504,7 +541,7 @@ export interface ChallengeSummaryResponse {
 // Notifications API Types
 // ---------------------------------------------------------------------------
 
-export interface ListNotificationsParams {
+export interface ListNotificationsParams extends RequestOptions {
   projectId: string;
   userId: string;
   page?: number;
@@ -512,18 +549,18 @@ export interface ListNotificationsParams {
   unreadOnly?: boolean;
 }
 
-export interface GetUnreadCountParams {
+export interface GetUnreadCountParams extends RequestOptions {
   projectId: string;
   userId: string;
 }
 
-export interface MarkNotificationReadParams {
+export interface MarkNotificationReadParams extends RequestOptions {
   projectId: string;
   userId: string;
   notificationId: string;
 }
 
-export interface MarkAllNotificationsReadParams {
+export interface MarkAllNotificationsReadParams extends RequestOptions {
   projectId: string;
   userId: string;
 }
@@ -603,16 +640,16 @@ export interface WebhookDeliveryRecord {
   createdAt: string;
 }
 
-export interface ListWebhooksParams {
+export interface ListWebhooksParams extends RequestOptions {
   projectId: string;
 }
 
-export interface GetWebhookParams {
+export interface GetWebhookParams extends RequestOptions {
   projectId: string;
   webhookId: string;
 }
 
-export interface CreateWebhookParams {
+export interface CreateWebhookParams extends RequestOptions {
   projectId: string;
   name: string;
   url: string;
@@ -620,7 +657,7 @@ export interface CreateWebhookParams {
   events: SdkWebhookEventType[];
 }
 
-export interface UpdateWebhookParams {
+export interface UpdateWebhookParams extends RequestOptions {
   projectId: string;
   webhookId: string;
   name?: string;
@@ -630,22 +667,22 @@ export interface UpdateWebhookParams {
   events?: SdkWebhookEventType[];
 }
 
-export interface DeleteWebhookParams {
+export interface DeleteWebhookParams extends RequestOptions {
   projectId: string;
   webhookId: string;
 }
 
-export interface RotateWebhookSecretParams {
+export interface RotateWebhookSecretParams extends RequestOptions {
   projectId: string;
   webhookId: string;
 }
 
-export interface TestWebhookParams {
+export interface TestWebhookParams extends RequestOptions {
   projectId: string;
   webhookId: string;
 }
 
-export interface ListWebhookDeliveriesParams {
+export interface ListWebhookDeliveriesParams extends RequestOptions {
   projectId: string;
   webhookId: string;
   page?: number;
@@ -654,7 +691,7 @@ export interface ListWebhookDeliveriesParams {
   eventType?: string;
 }
 
-export interface ReplayWebhookDeliveryParams {
+export interface ReplayWebhookDeliveryParams extends RequestOptions {
   projectId: string;
   webhookId: string;
   deliveryId: string;
@@ -679,7 +716,7 @@ export interface AuditLogRecord {
   createdAt: string;
 }
 
-export interface ListAuditLogsParams {
+export interface ListAuditLogsParams extends RequestOptions {
   projectId: string;
   page?: number;
   limit?: number;
@@ -700,7 +737,7 @@ export interface AuditLogsListResponse {
   };
 }
 
-export interface ReplayEventParams {
+export interface ReplayEventParams extends RequestOptions {
   projectId: string;
   eventId: string;
 }
@@ -743,12 +780,12 @@ export interface NotificationPreferenceItem {
   updatedAt?: string;
 }
 
-export interface GetNotificationPreferencesParams {
+export interface GetNotificationPreferencesParams extends RequestOptions {
   projectId: string;
   userId: string;
 }
 
-export interface UpdateNotificationPreferencesParams {
+export interface UpdateNotificationPreferencesParams extends RequestOptions {
   projectId: string;
   userId: string;
   preferences: Array<{
@@ -827,7 +864,7 @@ export interface IntegrationDeliveryRecord {
   updatedAt: string;
 }
 
-export interface ListIntegrationDeliveriesParams {
+export interface ListIntegrationDeliveriesParams extends RequestOptions {
   page?: number;
   limit?: number;
   status?: string;
@@ -905,7 +942,7 @@ export interface PreviewTemplateResponse {
 
 export type AnalyticsDateRangePreset = '24h' | '7d' | '30d' | '90d' | 'custom';
 
-export interface AnalyticsQueryOptions {
+export interface AnalyticsQueryOptions extends RequestOptions {
   range?: AnalyticsDateRangePreset;
   startDate?: string;
   endDate?: string;

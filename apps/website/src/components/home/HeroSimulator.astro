@@ -1,0 +1,312 @@
+---
+/**
+ * Interactive hardware-inspired rules engine simulator for the hero.
+ * Clicking the tactile pads (or pressing 1/2/3 when focused) fires real-looking events
+ * and updates XP, level progress, streak cells, achievement stamps, and leaderboard rank locally.
+ */
+---
+
+<div
+  class="border border-zinc-800 bg-zinc-950 shadow-[6px_6px_0_0_var(--color-zinc-900)]"
+  data-hero-sim
+  tabindex="0"
+  aria-label="Interactive gamification rules simulator"
+>
+  <!-- Faceplate header -->
+  <div class="flex items-center justify-between border-b border-zinc-800 bg-zinc-900/70 px-4 py-2.5 font-mono text-[11px]">
+    <span class="text-zinc-300">MODULE 01 / RULES ENGINE</span>
+    <span class="text-zinc-500">PLAYER: <span class="text-zinc-300">learner_07</span></span>
+  </div>
+
+  <!-- Tactile Trigger Pads -->
+  <div class="border-b border-zinc-800 p-4">
+    <div class="mb-2.5 flex items-center justify-between font-mono text-[11px] text-zinc-500">
+      <span>FIRE AN EVENT</span>
+      <button
+        type="button"
+        data-sim-reset
+        class="border border-zinc-800 px-2 py-0.5 text-[10px] text-zinc-400 transition-colors hover:border-zinc-600 hover:text-zinc-100"
+      >
+        RESET
+      </button>
+    </div>
+    <div class="grid grid-cols-3 gap-2">
+      <button
+        type="button"
+        data-sim-action="lesson"
+        class="btn-tactile flex flex-col items-start border border-zinc-700 bg-zinc-900 p-2.5 text-left hover:border-brand-500/80"
+      >
+        <span class="flex w-full items-center justify-between font-mono text-[10px] text-zinc-500">
+          <span class="border border-zinc-700 px-1 text-zinc-300">1</span>
+          <span class="text-brand-400">+50 XP</span>
+        </span>
+        <span class="mt-2 truncate font-mono text-[11px] font-medium text-zinc-100">lesson</span>
+      </button>
+
+      <button
+        type="button"
+        data-sim-action="order"
+        class="btn-tactile flex flex-col items-start border border-zinc-700 bg-zinc-900 p-2.5 text-left hover:border-warning-500/80"
+      >
+        <span class="flex w-full items-center justify-between font-mono text-[10px] text-zinc-500">
+          <span class="border border-zinc-700 px-1 text-zinc-300">2</span>
+          <span class="text-warning-300">+120 XP</span>
+        </span>
+        <span class="mt-2 truncate font-mono text-[11px] font-medium text-zinc-100">order_paid</span>
+      </button>
+
+      <button
+        type="button"
+        data-sim-action="checkin"
+        class="btn-tactile flex flex-col items-start border border-zinc-700 bg-zinc-900 p-2.5 text-left hover:border-info-500/80"
+      >
+        <span class="flex w-full items-center justify-between font-mono text-[10px] text-zinc-500">
+          <span class="border border-zinc-700 px-1 text-zinc-300">3</span>
+          <span class="text-info-300">+1d streak</span>
+        </span>
+        <span class="mt-2 truncate font-mono text-[11px] font-medium text-zinc-100">check_in</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Telemetry Display -->
+  <div class="space-y-4 p-4">
+    <!-- XP & Level -->
+    <div class="relative border border-zinc-800 bg-zinc-900/40 p-3.5" data-sim-xp-box>
+      <div class="flex items-baseline justify-between gap-2">
+        <div>
+          <span class="font-mono text-[10px] uppercase tracking-wider text-zinc-500">Total XP</span>
+          <p class="font-mono text-2xl font-bold tracking-tight text-zinc-50 tabular-nums" data-sim-xp>1,250 XP</p>
+        </div>
+        <span
+          class="border border-brand-700/70 bg-brand-950/50 px-2 py-0.5 font-mono text-[11px] font-semibold text-brand-300 transition-colors"
+          data-sim-level
+        >
+          LVL 07 · EXPLORER
+        </span>
+      </div>
+      <div class="mt-2.5 h-2 bg-zinc-800">
+        <div
+          class="h-full bg-brand-500 transition-[width] duration-300 ease-out"
+          style="width: 50%"
+          data-sim-bar
+        ></div>
+      </div>
+      <div class="mt-1.5 flex justify-between font-mono text-[10px] text-zinc-500">
+        <span data-sim-level-note>250 XP to Level 08</span>
+        <span data-sim-badge-pill class="text-zinc-500">0 badges unlocked</span>
+      </div>
+    </div>
+
+    <!-- Streak + Badges Row -->
+    <div class="grid grid-cols-2 gap-3">
+      <div class="border border-zinc-800 bg-zinc-900/30 p-3">
+        <div class="flex items-center justify-between font-mono text-[10px]">
+          <span class="text-zinc-500">STREAK</span>
+          <span class="font-semibold text-brand-300 tabular-nums" data-sim-streak>12d</span>
+        </div>
+        <div class="mt-2 grid grid-cols-7 gap-1" data-sim-days>
+          <span class="aspect-square border border-brand-500/70 bg-brand-500/80" title="Mon"></span>
+          <span class="aspect-square border border-brand-500/70 bg-brand-500/80" title="Tue"></span>
+          <span class="aspect-square border border-info-500/70 bg-info-500/50" title="Wed (frozen)"></span>
+          <span class="aspect-square border border-brand-500/70 bg-brand-500/80" title="Thu"></span>
+          <span class="aspect-square border border-brand-500/70 bg-brand-500/80" title="Fri"></span>
+          <span class="aspect-square border border-zinc-800 bg-zinc-950" title="Sat"></span>
+          <span class="aspect-square border border-zinc-800 bg-zinc-950" title="Sun"></span>
+        </div>
+      </div>
+
+      <div class="border border-zinc-800 bg-zinc-900/30 p-3">
+        <span class="font-mono text-[10px] text-zinc-500">ACHIEVEMENT</span>
+        <div class="mt-1.5 flex items-center gap-2">
+          <span
+            class="flex h-6 w-6 shrink-0 items-center justify-center border border-zinc-700 bg-zinc-950 font-mono text-xs text-zinc-600 transition-colors"
+            data-sim-badge-icon
+          >
+            ★
+          </span>
+          <span class="truncate font-mono text-[11px] text-zinc-400" data-sim-badge-name>Locked · fire #2</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Live Leaderboard -->
+    <div class="border border-zinc-800 bg-zinc-900/30 p-3">
+      <div class="mb-2 flex items-center justify-between font-mono text-[10px] text-zinc-500">
+        <span>WEEKLY LEADERBOARD</span>
+        <span data-sim-rank-delta>RANK #3</span>
+      </div>
+      <ol class="space-y-1" data-sim-board>
+        <li class="flex items-center justify-between border border-warning-700/50 bg-warning-950/20 px-2.5 py-1.5 font-mono text-[11px]">
+          <span class="text-warning-300">#1 Aiko</span>
+          <span class="text-zinc-300 tabular-nums">1,480 XP</span>
+        </li>
+        <li class="flex items-center justify-between border border-zinc-800/80 bg-zinc-950/60 px-2.5 py-1.5 font-mono text-[11px]">
+          <span class="text-zinc-400">#2 Maya</span>
+          <span class="text-zinc-400 tabular-nums">1,340 XP</span>
+        </li>
+        <li class="flex items-center justify-between border border-brand-600/60 bg-brand-950/25 px-2.5 py-1.5 font-mono text-[11px]">
+          <span class="font-semibold text-brand-300">#3 You</span>
+          <span class="font-semibold text-brand-300 tabular-nums">1,250 XP</span>
+        </li>
+      </ol>
+    </div>
+  </div>
+
+  <!-- Event Log Footer -->
+  <div class="border-t border-zinc-800 bg-zinc-900/50 px-4 py-2 font-mono text-[11px] text-zinc-400" aria-live="polite" data-sim-log>
+    &gt; Ready. Press a key [1–3] or click a pad above.
+  </div>
+</div>
+
+<script>
+  const setupHeroSim = () => {
+    document.querySelectorAll<HTMLElement>('[data-hero-sim]').forEach((root) => {
+      if (root.dataset.ready) return;
+      root.dataset.ready = 'true';
+
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const xpEl = root.querySelector<HTMLElement>('[data-sim-xp]')!;
+      const xpBox = root.querySelector<HTMLElement>('[data-sim-xp-box]')!;
+      const levelEl = root.querySelector<HTMLElement>('[data-sim-level]')!;
+      const levelNoteEl = root.querySelector<HTMLElement>('[data-sim-level-note]')!;
+      const barEl = root.querySelector<HTMLElement>('[data-sim-bar]')!;
+      const badgePillEl = root.querySelector<HTMLElement>('[data-sim-badge-pill]')!;
+      const streakEl = root.querySelector<HTMLElement>('[data-sim-streak]')!;
+      const daysEl = root.querySelector<HTMLElement>('[data-sim-days]')!;
+      const badgeIconEl = root.querySelector<HTMLElement>('[data-sim-badge-icon]')!;
+      const badgeNameEl = root.querySelector<HTMLElement>('[data-sim-badge-name]')!;
+      const boardEl = root.querySelector<HTMLElement>('[data-sim-board]')!;
+      const rankDeltaEl = root.querySelector<HTMLElement>('[data-sim-rank-delta]')!;
+      const logEl = root.querySelector<HTMLElement>('[data-sim-log]')!;
+
+      let xp = 1250;
+      let streak = 12;
+      let filledExtraDays = 0;
+      let hasOrderBadge = false;
+      let hasStreakBadge = false;
+
+      const format = (n: number) => n.toLocaleString('en-US');
+
+      const spawnParticle = (text: string) => {
+        if (reduced) return;
+        const p = document.createElement('span');
+        p.className = 'animate-xp-float pointer-events-none absolute right-4 top-2 font-mono text-xs font-bold text-brand-400';
+        p.textContent = text;
+        p.addEventListener('animationend', () => p.remove(), { once: true });
+        xpBox.appendChild(p);
+      };
+
+      const render = (note?: string) => {
+        xpEl.textContent = `${format(xp)} XP`;
+
+        const tier = xp >= 2000 ? { num: '09', name: 'MASTER', floor: 2000, ceil: 2500 } : xp >= 1500 ? { num: '08', name: 'ADEPT', floor: 1500, ceil: 2000 } : { num: '07', name: 'EXPLORER', floor: 1000, ceil: 1500 };
+        levelEl.textContent = `LVL ${tier.num} · ${tier.name}`;
+        const pct = Math.min(100, Math.max(4, Math.round(((xp - tier.floor) / (tier.ceil - tier.floor)) * 100)));
+        barEl.style.width = `${pct}%`;
+        const remaining = Math.max(0, tier.ceil - xp);
+        levelNoteEl.textContent = `${format(remaining)} XP to Level ${String(Number(tier.num) + 1).padStart(2, '0')}`;
+
+        streakEl.textContent = `${streak}d`;
+        const dayCells = [...daysEl.children] as HTMLElement[];
+        dayCells.forEach((cell, idx) => {
+          if (idx === 5) {
+            cell.className = filledExtraDays >= 1 ? 'aspect-square border border-brand-500/70 bg-brand-500/80' : 'aspect-square border border-zinc-800 bg-zinc-950';
+          } else if (idx === 6) {
+            cell.className = filledExtraDays >= 2 ? 'aspect-square border border-brand-500/70 bg-brand-500/80' : 'aspect-square border border-zinc-800 bg-zinc-950';
+          }
+        });
+
+        const badgeCount = (hasOrderBadge ? 1 : 0) + (hasStreakBadge ? 1 : 0);
+        badgePillEl.textContent = `${badgeCount} ${badgeCount === 1 ? 'badge' : 'badges'} unlocked`;
+        badgePillEl.className = badgeCount > 0 ? 'text-warning-300' : 'text-zinc-500';
+        if (hasOrderBadge || hasStreakBadge) {
+          badgeIconEl.className = 'flex h-6 w-6 shrink-0 items-center justify-center border border-warning-500 bg-warning-500/20 font-mono text-xs text-warning-300';
+          badgeNameEl.textContent = hasStreakBadge ? 'Streak Master' : 'First Purchase';
+          badgeNameEl.className = 'truncate font-mono text-[11px] font-semibold text-zinc-100';
+        } else {
+          badgeIconEl.className = 'flex h-6 w-6 shrink-0 items-center justify-center border border-zinc-700 bg-zinc-950 font-mono text-xs text-zinc-600';
+          badgeNameEl.textContent = 'Locked · fire #2';
+          badgeNameEl.className = 'truncate font-mono text-[11px] text-zinc-400';
+        }
+
+        const players = [
+          { name: 'Aiko', score: 1480, me: false },
+          { name: 'Maya', score: 1340, me: false },
+          { name: 'You', score: xp, me: true },
+        ].sort((a, b) => b.score - a.score || (a.me ? -1 : 1));
+
+        const myRank = players.findIndex((p) => p.me) + 1;
+        rankDeltaEl.textContent = myRank === 1 ? 'RANK #1 · LEADER' : `RANK #${myRank}`;
+        rankDeltaEl.className = myRank === 1 ? 'text-warning-300 font-semibold' : myRank === 2 ? 'text-success-300' : 'text-zinc-500';
+
+        boardEl.innerHTML = players
+          .map((p, i) => {
+            const rank = i + 1;
+            const cls = p.me
+              ? rank === 1
+                ? 'border-warning-500/80 bg-warning-950/30 text-warning-200'
+                : 'border-brand-600/70 bg-brand-950/30 text-brand-300'
+              : 'border-zinc-800/80 bg-zinc-950/60 text-zinc-400';
+            return `<li class="flex items-center justify-between border px-2.5 py-1.5 font-mono text-[11px] ${cls}">
+              <span class="${p.me ? 'font-semibold' : ''}">#${rank} ${p.name}</span>
+              <span class="tabular-nums ${p.me ? 'font-semibold' : ''}">${format(p.score)} XP</span>
+            </li>`;
+          })
+          .join('');
+
+        if (note) logEl.textContent = note;
+      };
+
+      const fire = (action: string) => {
+        if (action === 'lesson') {
+          xp += 50;
+          spawnParticle('+50 XP');
+          render('> POST /v1/events  { "type": "lesson_completed", "xp": +50 }');
+        } else if (action === 'order') {
+          xp += 120;
+          hasOrderBadge = true;
+          spawnParticle('+120 XP');
+          render('> POST /v1/events  { "type": "order_paid", "xp": +120, "badge": "first_purchase" }');
+        } else if (action === 'checkin') {
+          xp += 25;
+          streak += 1;
+          filledExtraDays = Math.min(2, filledExtraDays + 1);
+          if (streak >= 14) hasStreakBadge = true;
+          spawnParticle('+25 XP · +1d');
+          render(`> POST /v1/events  { "type": "daily_checkin", "streak": ${streak} }`);
+        }
+      };
+
+      const reset = () => {
+        xp = 1250;
+        streak = 12;
+        filledExtraDays = 0;
+        hasOrderBadge = false;
+        hasStreakBadge = false;
+        render('> Ready. Press a key [1–3] or click a pad above.');
+      };
+
+      const page = new AbortController();
+      document.addEventListener('astro:before-swap', () => page.abort(), { once: true });
+
+      root.querySelectorAll<HTMLButtonElement>('[data-sim-action]').forEach((btn) => {
+        btn.addEventListener('click', () => fire(btn.dataset.simAction!), { signal: page.signal });
+      });
+      root.querySelector<HTMLButtonElement>('[data-sim-reset]')?.addEventListener('click', reset, { signal: page.signal });
+
+      root.addEventListener(
+        'keydown',
+        (e) => {
+          if (e.key === '1') fire('lesson');
+          else if (e.key === '2') fire('order');
+          else if (e.key === '3') fire('checkin');
+          else if (e.key.toLowerCase() === 'r') reset();
+        },
+        { signal: page.signal }
+      );
+    });
+  };
+  setupHeroSim();
+  document.addEventListener('astro:page-load', setupHeroSim);
+</script>

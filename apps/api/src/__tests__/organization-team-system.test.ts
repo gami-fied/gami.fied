@@ -542,4 +542,79 @@ describe('Milestone 21 — Organization & Team Management System Test Suite', ()
     const actions = logs.map((l) => l.action);
     expect(actions).toContain('organization.member_invited');
   });
+
+  it('20. Rejects cross-organization and non-existent projectIds on invitations and re-verifies on accept', async () => {
+    const { projectMembers, projects } = await import('@gami/database');
+    const { hashInvitationToken } = await import('../organizations/invitations.js');
+
+    const foreignOrgId = `org_foreign_${randomUUID().slice(0, 8)}`;
+    const foreignProjectId = `prj_foreign_${randomUUID().slice(0, 8)}`;
+    await db.insert(organizations).values({
+      id: foreignOrgId,
+      name: 'Foreign Org',
+      slug: `foreign-${randomUUID().slice(0, 8)}`,
+    });
+    await db.insert(projects).values({
+      id: foreignProjectId,
+      organizationId: foreignOrgId,
+      name: 'Foreign Project',
+      slug: 'foreign-project',
+    });
+
+    try {
+      const targetEmail = `cross_inv_${randomUUID()}@example.com`;
+      const regTarget = await app.inject({
+        method: 'POST',
+        url: '/api/auth/sign-up/email',
+        payload: { email: targetEmail, password: 'Password123!', name: 'Cross Invitee' },
+      });
+      const targetCookie = regTarget.headers['set-cookie'] as string;
+      const targetUserId = JSON.parse(regTarget.payload).user.id as string;
+
+      const crossRes = await app.inject({
+        method: 'POST',
+        url: `/api/organizations/${orgId}/invitations`,
+        headers: { cookie: ownerCookie },
+        payload: { email: targetEmail, role: 'member', projectIds: [foreignProjectId] },
+      });
+      expect(crossRes.statusCode).toBe(400);
+
+      const missingRes = await app.inject({
+        method: 'POST',
+        url: `/api/organizations/${orgId}/invitations`,
+        headers: { cookie: ownerCookie },
+        payload: { email: targetEmail, role: 'member', projectIds: ['prj_does_not_exist'] },
+      });
+      expect(missingRes.statusCode).toBe(400);
+
+      // Defense-in-depth: even if DB contains a tampered invitation row, accept filters strictly to inv.organizationId.
+      const rawToken = `tok_${randomUUID().replace(/-/g, '')}`;
+      await db.insert(invitation).values({
+        id: `inv_cross_${randomUUID()}`,
+        organizationId: orgId,
+        email: targetEmail,
+        role: 'member',
+        status: 'pending',
+        tokenHash: hashInvitationToken(rawToken),
+        expiresAt: new Date(Date.now() + 3600_000),
+        inviterId: ownerUserId,
+        projectIds: [projectId, foreignProjectId],
+      });
+
+      const acceptRes = await app.inject({
+        method: 'POST',
+        url: `/api/invitations/${rawToken}/accept`,
+        headers: { cookie: targetCookie },
+      });
+      expect(acceptRes.statusCode).toBe(200);
+
+      const assignments = await db
+        .select({ projectId: projectMembers.projectId })
+        .from(projectMembers)
+        .where(eq(projectMembers.userId, targetUserId));
+      expect(assignments.map((row) => row.projectId)).toEqual([projectId]);
+    } finally {
+      await db.delete(organizations).where(eq(organizations.id, foreignOrgId));
+    }
+  });
 });

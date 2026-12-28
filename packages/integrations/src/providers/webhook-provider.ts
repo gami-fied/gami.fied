@@ -29,10 +29,10 @@ export abstract class WebhookStyleProvider implements IntegrationProvider {
     return {};
   }
   protected resolveUrl(config: IntegrationConfig): string {
-    if (typeof config.webhookUrl === 'string' && config.webhookUrl) return config.webhookUrl;
     if (typeof config.encryptedWebhookUrl === 'string' && config.encryptedWebhookUrl) {
       return decryptSecret(config.encryptedWebhookUrl);
     }
+    if (typeof config.webhookUrl === 'string' && config.webhookUrl) return config.webhookUrl;
     throw new Error(`No ${this.label} webhook URL is saved for this integration`);
   }
 

@@ -4,6 +4,47 @@ All notable changes to Gami.Fied are recorded here. Versions follow
 [Semantic Versioning](https://semver.org), and the public API is the `/v1` routes described in
 [`docs/openapi.json`](docs/openapi.json).
 
+## [1.3.5] - 2026-12-23
+
+Emergency zero-migration security, data integrity, disaster recovery, CI/CD supply-chain, and `@gami.fied/sdk` hardening release. No breaking changes and no database migrations.
+
+### Run it
+
+```bash
+curl -LO https://github.com/gami-fied/gami.fied/releases/download/v1.3.5/docker-compose.yml
+curl -LO https://github.com/gami-fied/gami.fied/releases/download/v1.3.5/env.example
+cp env.example .env
+```
+
+Generate the five required secrets with `pnpm init-env` (or fill them in `.env` manually), then run `docker compose up -d`. Images are published natively for `linux/amd64` and `linux/arm64`.
+
+### Packages
+
+- `@gami.fied/sdk`, `@gami.fied/react` and `@gami.fied/elements` 1.3.5: `@gami.fied/sdk` preserves `error.code` and nested `error.details` across non-2xx responses (including `409`), forwards `idempotencyKey` on `store.redeem()`, `mechanics.openBox()`, `me.redeem()`, and `me.openBox()`, exposes optional `signal?: AbortSignal` on public resource methods, removes Node 19+/20+-only APIs for Node 18 compatibility, URL-encodes dynamic path segments across resources, cleans up SSE backoff timers / non-2xx bodies / split `\r\n` chunks, and adds `events.track({ wait: true })` and `events.trackBatch()` (`AUD-929`). `@gami.fied/react` and `@gami.fied/elements` stay version-aligned with the server.
+
+### Security
+
+- Routed `DiscordIntegrationProvider` through `fetchWithSsrfProtection` (`redirect: 'manual'`, 10s timeout), stopped echoing non-2xx upstream response bodies, stripped untrusted reserved keys from `config` on `POST`, and validated webhook URLs on both `POST` and `PATCH` integration routes (`AUD-901`).
+- Removed plaintext `password` updates from `PUT /api/user/profile` and added a dedicated **Change Password** card in the dashboard using Better Auth's `authClient.changePassword` (`AUD-902`).
+- Required cryptographic HMAC-SHA256 verification of Better Auth session cookies in `ipRateLimitHook` so forged or unsigned cookies fall back to IP rate limiting instead of bypassing limits or flooding Redis (`AUD-903`).
+- Validated `projectIds` ownership against the invitation's organization when creating organization invitations and re-verified ownership inside the accept transaction to prevent cross-tenant escalation (`AUD-904`).
+- Verified connector signatures before charging project/org rate limits, capped batch sizes and per-event payloads, and charged weighted rate-limit tokens for Segment/RudderStack batches (`AUD-905`).
+- Blocked `/api` ↔ `/v1` path traversal (`..`, `%2e%2e`) in dashboard proxy routes, stripped hop-by-hop headers, and enforced bounded request body size limits (`AUD-906`).
+- Hardened CI/CD supply chain: tightened Trivy image scans in `ci.yml` and `release.yml` to `HIGH,CRITICAL` (`ignore-unfixed: true`) with SARIF uploads and fork-safe Code Scanning permissions, moved workflow expressions in `website.yml` into `env:` (removing raw string interpolation), and switched `release.yml` npm OIDC publishing to `node-version: 24` natively without an unverified global `npm install` (`AUD-908`).
+
+### Fixed
+
+- Replaced single-runner QEMU multi-arch builds in `release.yml` with native per-architecture `ubuntu-latest` (`linux/amd64`) and `ubuntu-24.04-arm` (`linux/arm64`) image builds pushed by digest and merged via `docker buildx imagetools create`, eliminating QEMU `SIGILL` crashes while preserving tags, labels, provenance, SBOMs, and Docker Hub mirroring (`AUD-908`).
+- Included `userId` in achievement tier bonus XP idempotency keys (`ach-tier:<achievementId>:<userId>:<tier>`) so every player unlocking Tier 2+ receives bonus XP while retries remain idempotent (`AUD-910`).
+- Normalized unmatched HTTP route metrics to `__unmatched__`, stripped query strings and hash fragments, normalized HTTP methods, and capped `httpRouteStats` at 200 entries with an `OTHER __other__` overflow bucket to eliminate unbounded 404 memory growth, Prometheus cardinality explosion, and query-string secret leakage (`AUD-911`).
+- Deleted `rewards`, `loot_boxes`, `season_passes`, and `cosmetics` (which reference `currencies.id` with `ON DELETE RESTRICT`) inside atomic `db.transaction(...)` blocks before deleting projects (`DELETE /api/projects/:id`), organizations (`DELETE /api/organizations/:id`), and expired demos (`deleteExpiredDemos()`) (`AUD-912`).
+- Fixed root `backup:*` and `org:*` npm scripts to run via `@gami/api`'s installed `tsx` with no lockfile changes, resolved relative paths from `INIT_CWD`, closed DB pools cleanly in `finally`, replaced the no-op `scripts/org-data-cli.ts` stub with real export/import service calls, added fresh-DB `pnpm backup:restore --file <path>` support (with encryption auto-detection, optional `--sha256`, `--partial`, and `--no-safety-backup`), and updated `docs/disaster-recovery.md` to match (`AUD-913`).
+- Fixed `@gami.fied/sdk` `409`/non-2xx `error.code` and nested `error.details` preservation, `idempotencyKey` forwarding on `redeem()`/`openBox()`, public `AbortSignal` support, Node 18 compatibility (`AbortSignal.any` and `URLSearchParams.size` removed), `encodeURIComponent()` on dynamic path segments, SSE backoff timer/body/split-`\r\n` cleanup, and `events.track({ wait })` / `events.trackBatch()` helpers (`AUD-929`).
+
+### Upgrading from 1.3.4
+
+Pull the `v1.3.5` images (or set `GAMI_VERSION=1.3.5`) and run `docker compose up -d`. This is a drop-in upgrade with zero database migrations and no `.env` changes required.
+
 ## [1.3.4] - 2026-12-15
 
 Self-hosting scaling and one-command secret setup, QuickStart and Analytics quality-of-life improvements, warm-paper light-theme parity across the dashboard and website, a modularized `RulesView` on TanStack Query, engine edge-case fixes, and a comprehensive unit, headless Chromium browser, and Docker E2E testing safety net. There are no breaking changes and no database migrations.

@@ -149,7 +149,7 @@ export async function processAchievementCriteriaForEvent(event: EventData): Prom
               amount: level.xp,
               reason: `${achievement.name}: ${level.name}`,
               eventId: event.id,
-              idempotencyKey: `ach-tier:${achievement.id}:${tier}`,
+              idempotencyKey: `ach-tier:${achievement.id}:${userId}:${tier}`,
               metadata: { achievementKey: achievement.key, tier },
             });
           }

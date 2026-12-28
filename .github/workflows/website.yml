@@ -111,31 +111,48 @@ jobs:
       - name: Deploy to Cloudflare Pages
         id: deploy
         if: env.CLOUDFLARE_API_TOKEN != ''
-        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          # Wrangler is a dev dependency of the website, so the action uses that one instead of
-          # trying to add its own to the workspace root, which pnpm refuses.
-          packageManager: pnpm
-          workingDirectory: apps/website
+        working-directory: apps/website
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT || 'gami-fied-website' }}
           # The branch name decides production or preview: the project's production branch
           # (master) publishes the site, and anything else gets a preview address.
-          command: >-
-            pages deploy dist
-            --project-name=${{ vars.CLOUDFLARE_PAGES_PROJECT || 'gami-fied-website' }}
-            --branch=${{ github.head_ref || github.ref_name }}
+          DEPLOY_BRANCH: ${{ github.head_ref || github.ref_name }}
+        # Wrangler is a dev dependency of the website, so call it directly via pnpm exec with
+        # env-passed, quoted variables instead of interpolating github.head_ref into command strings.
+        run: |
+          set -euo pipefail
+          if [[ "$PAGES_PROJECT" == -* ]] || [[ ! "$PAGES_PROJECT" =~ ^[A-Za-z0-9-]+$ ]]; then
+            echo "::error::Invalid CLOUDFLARE_PAGES_PROJECT value."
+            exit 1
+          fi
+          if [[ "$DEPLOY_BRANCH" == -* ]]; then
+            DEPLOY_BRANCH="branch-${DEPLOY_BRANCH#-}"
+          fi
+          output_file="$(mktemp)"
+          trap 'rm -f "$output_file"' EXIT
+          pnpm exec wrangler pages deploy dist \
+            --project-name="$PAGES_PROJECT" \
+            --branch="$DEPLOY_BRANCH" | tee "$output_file"
+          url="$(grep -oE 'https://[A-Za-z0-9.-]+\.pages\.dev' "$output_file" | head -n 1 || true)"
+          if [[ -n "$url" ]]; then
+            printf 'deployment-url=%s\n' "$url" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Show the address
-        if: steps.deploy.outcome == 'success'
-        run: echo "Deployed to ${{ steps.deploy.outputs.deployment-url }}" >> "$GITHUB_STEP_SUMMARY"
+        if: steps.deploy.outcome == 'success' && steps.deploy.outputs.deployment-url != ''
+        env:
+          DEPLOYMENT_URL: ${{ steps.deploy.outputs.deployment-url }}
+        run: printf 'Deployed to %s\n' "$DEPLOYMENT_URL" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Link the preview on the pull request
-        if: steps.deploy.outcome == 'success' && github.event_name == 'pull_request'
+        if: steps.deploy.outcome == 'success' && github.event_name == 'pull_request' && steps.deploy.outputs.deployment-url != ''
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          DEPLOYMENT_URL: ${{ steps.deploy.outputs.deployment-url }}
         with:
           script: |
-            const url = '${{ steps.deploy.outputs.deployment-url }}';
+            const url = process.env.DEPLOYMENT_URL ?? '';
             const marker = '<!-- website-preview -->';
             const body = `${marker}\nWebsite preview: ${url}`;
             const { data: comments } = await github.rest.issues.listComments({ ...context.repo, issue_number: context.issue.number });

@@ -1,4 +1,16 @@
-import { db, member, organizations, isUniqueViolation , getPlatformSettings, users } from '@gami/database';
+import {
+  cosmetics,
+  db,
+  getPlatformSettings,
+  isUniqueViolation,
+  lootBoxes,
+  member,
+  organizations,
+  projects,
+  rewards,
+  seasonPasses,
+  users,
+} from '@gami/database';
 import { eq, inArray } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { requireAuth, requireOrgMember, requireOrgRole } from '../authorization/index.js';
@@ -153,7 +165,21 @@ export async function organizationRoutes(fastify: FastifyInstance) {
     const authResult = await requireOrgRole(request, reply, orgId, ['owner']);
     if (!authResult) return;
 
-    await db.delete(organizations).where(eq(organizations.id, orgId));
+    await db.transaction(async (tx) => {
+      const projectRows = await tx
+        .select({ id: projects.id })
+        .from(projects)
+        .where(eq(projects.organizationId, orgId));
+      if (projectRows.length > 0) {
+        const projectIds = projectRows.map((row) => row.id);
+        // These tables reference currencies.id with ON DELETE RESTRICT, so remove them before deleting the organization.
+        await tx.delete(rewards).where(inArray(rewards.projectId, projectIds));
+        await tx.delete(lootBoxes).where(inArray(lootBoxes.projectId, projectIds));
+        await tx.delete(seasonPasses).where(inArray(seasonPasses.projectId, projectIds));
+        await tx.delete(cosmetics).where(inArray(cosmetics.projectId, projectIds));
+      }
+      await tx.delete(organizations).where(eq(organizations.id, orgId));
+    });
     return reply.send({ success: true, message: 'Organization deleted' });
   });
 

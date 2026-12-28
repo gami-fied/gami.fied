@@ -21,6 +21,7 @@ export class LevelsResource {
     return this.http.request<LevelRecord[]>({
       method: 'GET',
       path: projectPath(params.projectId, `/levels`),
+      signal: params.signal,
     });
   }
 
@@ -28,14 +29,15 @@ export class LevelsResource {
    * Get details of a specific level definition.
    * Calls GET /api/projects/:projectId/levels/:levelId
    */
-  public async get(params: { projectId?: string; levelId: string }): Promise<LevelRecord> {
+  public async get(params: { projectId?: string; levelId: string; signal?: AbortSignal }): Promise<LevelRecord> {
     if (!params.levelId) {
       throw new Error('levelId is required for gami.levels.get()');
     }
 
     return this.http.request<LevelRecord>({
       method: 'GET',
-      path: projectPath(params.projectId, `/levels/${params.levelId}`),
+      path: projectPath(params.projectId, `/levels/${encodeURIComponent(params.levelId)}`),
+      signal: params.signal,
     });
   }
 
@@ -65,6 +67,7 @@ export class LevelsResource {
         requiredXp: params.requiredXp,
         enabled: params.enabled,
       },
+      signal: params.signal,
     });
   }
 
@@ -79,7 +82,7 @@ export class LevelsResource {
 
     return this.http.request<LevelRecord>({
       method: 'PATCH',
-      path: projectPath(params.projectId, `/levels/${params.levelId}`),
+      path: projectPath(params.projectId, `/levels/${encodeURIComponent(params.levelId)}`),
       body: {
         level: params.level,
         name: params.name,
@@ -88,6 +91,7 @@ export class LevelsResource {
         requiredXp: params.requiredXp,
         enabled: params.enabled,
       },
+      signal: params.signal,
     });
   }
 
@@ -95,11 +99,12 @@ export class LevelsResource {
    * Get level configuration summary metrics.
    * Calls GET /api/projects/:projectId/levels/summary
    */
-  public async summary(params: { projectId?: string }): Promise<LevelSummaryResponse> {
+  public async summary(params: { projectId?: string; signal?: AbortSignal }): Promise<LevelSummaryResponse> {
 
     return this.http.request<LevelSummaryResponse>({
       method: 'GET',
       path: projectPath(params.projectId, `/progression/summary`),
+      signal: params.signal,
     });
   }
 
@@ -114,7 +119,8 @@ export class LevelsResource {
 
     return this.http.request<UserProgressResponse>({
       method: 'GET',
-      path: projectPath(params.projectId, `/users/${params.userId}/progress`),
+      path: projectPath(params.projectId, `/users/${encodeURIComponent(params.userId)}/progress`),
+      signal: params.signal,
     });
   }
 }
